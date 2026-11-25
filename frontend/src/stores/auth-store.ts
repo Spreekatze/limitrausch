@@ -29,6 +29,7 @@ export const useAuthStore = defineStore('auth', {
         const response = await getLoginStatus();
         this.loggedIn = response.loggedIn;
         this.user = response.loggedIn ? response.user : null;
+        // TODO: Restore isAdmin synchronization once backend admin support is re-enabled.
       } catch (error: unknown) {
         console.error(error);
         notify.error(getUserErrorMessage(error));
