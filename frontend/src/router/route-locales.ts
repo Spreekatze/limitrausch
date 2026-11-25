@@ -16,15 +16,20 @@ export function addRouteAliases(routes: RouteRecordRaw[]): RouteRecordRaw[] {
       return [route];
     }
 
-    return [
-      {
-        ...route,
-        alias: [
-          ...(Array.isArray(route.alias) ? route.alias : route.alias ? [route.alias] : []),
-          englishPath,
-        ],
-      },
-    ];
+    let existingAliases: string[];
+
+    if (Array.isArray(route.alias)) {
+      existingAliases = route.alias;
+    } else if (route.alias) {
+      existingAliases = [route.alias];
+    } else {
+      existingAliases = [];
+    }
+
+    return {
+      ...route,
+      alias: [...existingAliases, englishPath],
+    };
   });
 }
 
