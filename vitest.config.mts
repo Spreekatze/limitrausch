@@ -9,7 +9,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      reporter: ["text", "html", "json-summary"],
+      reporter: ["text", "html", "json-summary", "lcov"],
       include: [
         "frontend/src/**/*.{ts,vue}",
         "backend/src/**/*.ts",
