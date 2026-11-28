@@ -61,5 +61,5 @@ export function getEventTitle(event: Event): string {
   if (event.eventType === EVENT_TYPE.UNDEFINED || event.title) {
     return event.title ?? '';
   }
-  return event.eventContent + ' - ' + event.eventGoal;
+  return [event.eventContent, event.eventGoal].filter(Boolean).join(' - ');
 }

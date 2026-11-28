@@ -257,30 +257,35 @@ export async function downloadWeeklyCalendarAsImage(
   const canvas = document.createElement('canvas');
   canvas.width = imageWidth * scale;
   canvas.height = imageHeight * scale;
-  const context = canvas.getContext('2d');
+  const renderingContext = canvas.getContext('2d');
 
-  if (!context) {
+  if (!renderingContext) {
     throw new Error('Canvas ist in diesem Browser nicht verfügbar.');
   }
 
   // Draw background gradient and images
-  context.scale(scale, scale);
-  const gradient = context.createLinearGradient(0, 0, imageWidth * 0.9, imageHeight * 1.225);
+  renderingContext.scale(scale, scale);
+  const gradient = renderingContext.createLinearGradient(
+    0,
+    0,
+    imageWidth * 0.9,
+    imageHeight * 1.225,
+  );
   gradient.addColorStop(0, getStyle('--calendar-export-gradient-start'));
   gradient.addColorStop(0.6, getStyle('--calendar-export-gradient-middle'));
   gradient.addColorStop(1, getStyle('--calendar-export-gradient-end'));
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, imageWidth, imageHeight);
+  renderingContext.fillStyle = gradient;
+  renderingContext.fillRect(0, 0, imageWidth, imageHeight);
   for (const backgroundImage of backgroundImages) {
-    drawImageCover(context, backgroundImage, imageWidth, imageHeight, 1);
+    drawImageCover(renderingContext, backgroundImage, imageWidth, imageHeight, 1);
   }
 
   // Draw Logo
   const logoScale = 0.23;
-  context.drawImage(logo, 70, 10, logo.width * logoScale, logo.height * logoScale);
+  renderingContext.drawImage(logo, 70, 10, logo.width * logoScale, logo.height * logoScale);
 
   // Draw Title
-  const titleGradient = context.createLinearGradient(0, 0, 0, 20);
+  const titleGradient = renderingContext.createLinearGradient(0, 0, 0, 20);
   titleGradient.addColorStop(0, getStyle('--calendar-export-title-start'));
   titleGradient.addColorStop(1, getStyle('--calendar-export-title-end'));
   const outline = getStyle('--calendar-export-title-outline');
@@ -288,7 +293,7 @@ export async function downloadWeeklyCalendarAsImage(
   const panelShadow = getStyle('--calendar-export-panel-shadow');
 
   drawOutlinedGradientText(
-    context,
+    renderingContext,
     'Ætheris Events',
     imageWidth / 2,
     headerY + headerHeight / 2,
@@ -303,7 +308,7 @@ export async function downloadWeeklyCalendarAsImage(
   const formatDayMonth = (date: Date): string =>
     `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.`;
   drawOutlinedGradientText(
-    context,
+    renderingContext,
     `${formatDayMonth(firstDay)} - ${formatDayMonth(lastDay)}`,
     imageWidth - padding - 24,
     headerY + headerHeight / 2,
@@ -320,7 +325,7 @@ export async function downloadWeeklyCalendarAsImage(
   let columnX = padding;
   for (const day of days) {
     drawRoundedPanel(
-      context,
+      renderingContext,
       columnX,
       contentStartY,
       columnWidth,
@@ -330,7 +335,7 @@ export async function downloadWeeklyCalendarAsImage(
       panelShadow,
     );
     drawRoundedPanel(
-      context,
+      renderingContext,
       columnX,
       eventListY,
       columnWidth,
@@ -341,37 +346,37 @@ export async function downloadWeeklyCalendarAsImage(
     );
 
     // Day title
-    context.fillStyle = getStyle('--calendar-export-text');
-    context.font = eventStyle;
-    context.textAlign = 'center';
-    context.fillText(
+    renderingContext.fillStyle = getStyle('--calendar-export-text');
+    renderingContext.font = eventStyle;
+    renderingContext.textAlign = 'center';
+    renderingContext.fillText(
       day.date.toLocaleDateString('de-DE', { weekday: 'long' }),
       columnX + columnWidth / 2,
       contentStartY + 27,
       columnWidth - 20,
     );
 
-    context.textAlign = 'left';
+    renderingContext.textAlign = 'left';
 
     // If no event on that day
     if (day.events.length === 0) {
-      context.fillStyle = getStyle('--calendar-export-text-muted');
-      context.font = noEventStyle;
-      context.textAlign = 'center';
-      context.fillText(
+      renderingContext.fillStyle = getStyle('--calendar-export-text-muted');
+      renderingContext.font = noEventStyle;
+      renderingContext.textAlign = 'center';
+      renderingContext.fillText(
         'Keine Events',
         columnX + columnWidth / 2,
         eventListY + eventListHeight / 2,
         columnWidth - 24,
       );
-      context.textAlign = 'left';
+      renderingContext.textAlign = 'left';
     }
 
     // Event-List
     let eventY = eventListY + 10;
     day.events.forEach((item) => {
       drawRoundedPanel(
-        context,
+        renderingContext,
         columnX,
         eventY,
         columnWidth,
@@ -384,9 +389,9 @@ export async function downloadWeeklyCalendarAsImage(
       // Event-Time
       const textX = columnX + eventListPadding;
       let textY = eventY + eventListPadding + 7;
-      context.fillStyle = getStyle('--calendar-export-text-muted');
-      context.font = timeStyle;
-      context.fillText(
+      renderingContext.fillStyle = getStyle('--calendar-export-text-muted');
+      renderingContext.font = timeStyle;
+      renderingContext.fillText(
         `${formatEventTime(item.event.startTime)} - ${formatEventTime(item.event.endTime)}`,
         textX,
         textY,
@@ -395,16 +400,16 @@ export async function downloadWeeklyCalendarAsImage(
 
       // Event-Type
       textY += timeFontSize + 2;
-      context.fillStyle = getStyle('--calendar-export-text-muted');
-      context.font = timeStyle;
-      context.fillText(item.titleLines.shift() ?? '', textX, textY, columnWidth - 48);
+      renderingContext.fillStyle = getStyle('--calendar-export-text-muted');
+      renderingContext.font = timeStyle;
+      renderingContext.fillText(item.titleLines.shift() ?? '', textX, textY, columnWidth - 48);
 
       //Event-Title
       textY += eventFontSize + 2;
-      context.fillStyle = getStyle('--calendar-export-text');
-      context.font = eventStyle;
+      renderingContext.fillStyle = getStyle('--calendar-export-text');
+      renderingContext.font = eventStyle;
       for (const line of item.titleLines) {
-        context.fillText(line, textX, textY, columnWidth - 48);
+        renderingContext.fillText(line, textX, textY, columnWidth - 48);
         textY += eventFontSize + 1;
       }
 

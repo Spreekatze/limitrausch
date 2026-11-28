@@ -31,9 +31,9 @@
           >
             {{ day.getDate() }}
           </span>
-          <div class="calender-event-list__wrapper">
+          <div class="calendar-event-list__wrapper">
             <div
-              class="calender-event-list"
+              class="calendar-event-list"
               :ref="(el) => setScrollElement(day.toDateString(), el)"
               @scroll="updateScrollState(day.toDateString())"
               :style="{ maxHeight: eventListMaxHeight }"

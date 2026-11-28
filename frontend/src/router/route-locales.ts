@@ -16,42 +16,39 @@ export function addRouteAliases(routes: RouteRecordRaw[]): RouteRecordRaw[] {
       return [route];
     }
 
-    return [
-      {
-        ...route,
-        alias: [
-          ...(Array.isArray(route.alias) ? route.alias : route.alias ? [route.alias] : []),
-          englishPath,
-        ],
-      },
-    ];
+    let existingAliases: string[];
+
+    if (Array.isArray(route.alias)) {
+      existingAliases = route.alias;
+    } else if (route.alias) {
+      existingAliases = [route.alias];
+    } else {
+      existingAliases = [];
+    }
+
+    return {
+      ...route,
+      alias: [...existingAliases, englishPath],
+    };
   });
 }
 
 export function getLocalizedPath(path: string, language: 'de' | 'en'): string {
   const entries = Object.entries(routeAliases);
 
-  const matchingEntry = entries.find(([germanPath]) => {
-    const pattern = new RegExp(`^${germanPath.replace(/:[^/]+/g, '[^/]+')}/?$`);
+  for (const [germanPath, englishPath] of entries) {
+    const sourcePath = language === 'en' ? germanPath : englishPath;
+    const targetPath = language === 'en' ? englishPath : germanPath;
+    const segments = sourcePath
+      .split('/')
+      .map((segment) => (segment.startsWith(':') ? '([^/]+)' : segment));
+    const match = path.match(new RegExp(`^${segments.join('/')}/?$`));
 
-    return pattern.test(path);
-  });
-
-  if (!matchingEntry) {
-    return path;
+    if (match) {
+      let parameterIndex = 1;
+      return targetPath.replace(/:[^/]+/g, () => match[parameterIndex++] ?? '');
+    }
   }
 
-  const [germanPath, englishPath] = matchingEntry;
-
-  if (language === 'en') {
-    return path.replace(
-      new RegExp(`^${germanPath.replace(/:[^/]+/g, '([^/]+)')}/?$`),
-      englishPath.replace(/:[^/]+/g, '$1'),
-    );
-  }
-
-  return path.replace(
-    new RegExp(`^${englishPath.replace(/:[^/]+/g, '([^/]+)')}/?$`),
-    germanPath.replace(/:[^/]+/g, '$1'),
-  );
+  return path;
 }

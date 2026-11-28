@@ -2,6 +2,9 @@
 // so you can safely delete all default props below
 
 export default {
+  calendar: {
+    noEvents: 'No events are currently planned.',
+  },
   navigation: {
     calendar: 'Event calendar',
   },

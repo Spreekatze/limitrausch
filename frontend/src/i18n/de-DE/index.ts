@@ -1,4 +1,7 @@
 export default {
+  calendar: {
+    noEvents: 'Aktuell sind keine Events geplant.',
+  },
   navigation: {
     calendar: 'Event-Kalender',
   },

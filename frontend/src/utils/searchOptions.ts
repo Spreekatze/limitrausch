@@ -3,8 +3,8 @@ import type { Ref } from 'vue';
 
 export interface SearchOption {
   value: string | number;
-  label: LocalizedLabels;
-  aliases?: LocalizedAliases;
+  label: string;
+  aliases?: string[];
 }
 
 export function filterOptions<T extends SearchOption>(
@@ -17,9 +17,9 @@ export function filterOptions<T extends SearchOption>(
     const search = input.toLowerCase().trim();
 
     filteredOptions.value = options.filter((option) => {
-      const label: string[] = option.label;
-      const aliases: string[] = [...(option.aliases?.de ?? []), ...(option.aliases.en ?? [])];
-      return [...label, ...aliases].some((text) => text.toLowerCase().includes(search));
+      return [option.label, ...(option.aliases ?? [])].some((text) =>
+        text.toLowerCase().includes(search),
+      );
     });
   });
 }
@@ -28,9 +28,9 @@ export function createLocalizedSearchFields(
   labels: LocalizedLabels,
   locale: string,
   aliases?: LocalizedAliases,
-) {
+): Pick<SearchOption, 'label' | 'aliases'> {
   return {
     label: labels[locale.startsWith('de') ? 'de' : 'en'],
-    aliases: [...Object.values(labels), ...Object.values(aliases ?? {}).flat()],
+    aliases: [labels.de, labels.en, ...(aliases?.de ?? []), ...(aliases?.en ?? [])],
   };
 }

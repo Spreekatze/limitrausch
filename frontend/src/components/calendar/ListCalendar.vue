@@ -1,5 +1,5 @@
 <template>
-  <div v-if="eventsByDay.size === 0">Aktuell sind keine Events geplant.</div>
+  <div v-if="eventsByDay.size === 0">{{ t('calendar.noEvents') }}</div>
   <div v-else class="calendar-list">
     <template v-for="(week, weekIndex) in displayedWeeks" :key="weekIndex">
       <template v-for="day in week" :key="day.toDateString()">
@@ -79,7 +79,7 @@ const router = useRouter();
 const hoverCard = ref<HTMLElement | null>(null);
 const hoveredEvent = ref<Event | null>(null);
 const hoverPosition = ref({ x: 0, y: 0 });
-const { locale } = useI18n();
+const { locale, t } = useI18n();
 function formatDay(date: Date) {
   return date.toLocaleDateString(locale.value, {
     weekday: 'long',
