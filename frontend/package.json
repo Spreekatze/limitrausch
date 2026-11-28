@@ -42,7 +42,7 @@
     "@quasar/app-vite": "^3.10.0",
     "@vitejs/plugin-vue": "^6.0.1",
     "autoprefixer": "^10.4.27",
-    "postcss": "^8.5.8",
+    "postcss": "^8.5.33",
     "typescript": "6.0.3",
     "@vue/test-utils": "^2.4.6",
     "jsdom": "^26.1.0",
