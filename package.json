@@ -25,6 +25,7 @@
     "esbuild@0.28.2": true
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^10.0.6"
   }
 }
