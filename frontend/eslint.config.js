@@ -62,6 +62,7 @@ export default defineConfigWithVueTs(
 
       parserOptions: {
         projectService: true,
+        tsconfigRootDir: import.meta.dirname,
       },
     },
 

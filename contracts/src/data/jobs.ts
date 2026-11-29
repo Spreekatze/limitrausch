@@ -13,26 +13,31 @@ export const JOBS = [
     id: JOB_ID.ALL_TANK,
     role: ROLE_TYPE.ALLROUNDER,
     name: { de: "Verteidiger", en: "Tanks" },
+    raidHelperName: "Tank",
   },
   {
     id: JOB_ID.ALL_HEAL,
     role: ROLE_TYPE.ALLROUNDER,
     name: { de: "Heiler", en: "Healer" },
+    raidHelperName: "Healer",
   },
   {
     id: JOB_ID.ALL_MELEE,
     role: ROLE_TYPE.ALLROUNDER,
     name: { de: "Nahkämpfer", en: "Melee" },
+    raidHelperName: "Melee",
   },
   {
     id: JOB_ID.ALL_PRANGED,
     role: ROLE_TYPE.ALLROUNDER,
     name: { de: "Physische Fernkämpfer", en: "Physical Ranged" },
+    raidHelperName: "PhysicalRanged",
   },
   {
     id: JOB_ID.ALL_CASTER,
     role: ROLE_TYPE.ALLROUNDER,
     name: { de: "Magische Fernkämpfer", en: "Caster" },
+    raidHelperName: "Caster",
   },
   {
     id: JOB_ID.ALL_DPS,
