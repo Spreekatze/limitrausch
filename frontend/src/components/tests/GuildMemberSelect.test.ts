@@ -42,7 +42,15 @@ type GuildMemberSelectTestProps = {
 function mountGuildMemberSelect(props: GuildMemberSelectTestProps = baseProps) {
   return mount(GuildMemberSelect, {
     props,
-    global: { stubs: { QSelect: QSelectStub } },
+    global: {
+      stubs: {
+        QSelect: QSelectStub,
+        QChip: true,
+        QSpinner: true,
+        QItemSection: true,
+        QItem: true,
+      },
+    },
   });
 }
 

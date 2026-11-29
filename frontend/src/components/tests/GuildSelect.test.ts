@@ -38,7 +38,15 @@ const guilds = [
 function mountGuildSelect(guildList = guilds) {
   return mount(GuildSelect, {
     props: { modelValue: null, guilds: guildList },
-    global: { stubs: { QSelect: QSelectStub } },
+    global: {
+      stubs: {
+        QSelect: QSelectStub,
+        QIcon: true,
+        QItem: true,
+        QItemSection: true,
+        QItemLabel: true,
+      },
+    },
   });
 }
 
