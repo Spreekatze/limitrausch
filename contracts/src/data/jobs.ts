@@ -37,7 +37,7 @@ export const JOBS = [
     id: JOB_ID.ALL_CASTER,
     role: ROLE_TYPE.ALLROUNDER,
     name: { de: "Magische Fernkämpfer", en: "Caster" },
-    raidHelperName: "Caster",
+    raidHelperName: "Magical",
   },
   {
     id: JOB_ID.ALL_DPS,
