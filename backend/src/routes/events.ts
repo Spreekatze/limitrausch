@@ -9,6 +9,7 @@ import {
 import {
   CreateEvent,
   createEventSchema,
+  Event,
   updateEventSchema,
 } from "@limitrausch/contracts";
 import requireEventManager from "../middleware/requireEventManager.js";
@@ -17,10 +18,56 @@ import raidhelperRoutes from "./raidhelper.js";
 import { searchGuildMembers } from "../discordBot/guildService.js";
 import { getDiscordGuildManagerRoles } from "../store/guildStore.js";
 import { guildMemberSearchQuerySchema } from "../types/eventSchema.js";
+import {
+  eventImageContentTypes,
+  readEventImage,
+} from "../services/eventImageStorage.js";
+import {
+  removeEventImageAfterSaveFailure,
+  storeEventImage,
+} from "../services/eventImageUpload.js";
+import parseEventMultipart from "../middleware/parseEventMultipart.js";
 
 const router = express.Router();
 
 router.use("/raid-helper", raidhelperRoutes);
+
+router.get("/images/:filename", async (request, response, next) => {
+  const filename = request.params.filename;
+  if (
+    typeof filename !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:gif|jpg|png|webp)$/.test(
+      filename,
+    )
+  ) {
+    return next(new HttpError(404, "Event image not found"));
+  }
+
+  const contentType = eventImageContentTypes[filename.split(".").pop() ?? ""];
+  if (!contentType) {
+    return next(new HttpError(404, "Event image not found"));
+  }
+
+  try {
+    const image = await readEventImage(filename);
+    response
+      .set("X-Content-Type-Options", "nosniff")
+      .set("Content-Security-Policy", "default-src 'none'; sandbox")
+      .set("Cache-Control", "public, max-age=31536000, immutable")
+      .type(contentType)
+      .send(image);
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ) {
+      return next(new HttpError(404, "Event image not found"));
+    }
+    next(error);
+  }
+});
 
 // Get (request) a single event by id
 router.get("/:eventId", async (request, response, next) => {
@@ -51,6 +98,7 @@ router.get("/", async (request, response) => {
 router.post(
   "/:guildId/new",
   requireEventManager,
+  parseEventMultipart,
   async (request, response, next) => {
     const result = createEventSchema.safeParse(request.body);
     if (!result.success) {
@@ -59,18 +107,34 @@ router.post(
       );
     }
 
-    const event: CreateEvent = {
-      ...result.data,
-    };
+    let imageFilename: string | undefined;
+    const event: CreateEvent = { ...result.data };
+    if (event.discordGuild?.id !== request.params.guildId) {
+      return next(new HttpError(400, "Event guild does not match request"));
+    }
+
+    if (request.file) {
+      try {
+        const storedImage = await storeEventImage(request.file.buffer);
+        imageFilename = storedImage.filename;
+        event.imageUrl = storedImage.imageUrl;
+      } catch (error) {
+        return next(error);
+      }
+    }
 
     const guild = request.session.authUser?.manageableGuilds.find(
       (item) => item.id === event.discordGuild?.id,
     );
 
-    const createdEvent = await addEvent(event, guild);
-
-    // TODO: probably this should be a redirect
-    response.status(201).json({ postedEvents: [createdEvent] });
+    try {
+      const createdEvent = await addEvent(event, guild);
+      // TODO: probably this should be a redirect
+      response.status(201).json({ postedEvents: [createdEvent] });
+    } catch (error) {
+      await removeEventImageAfterSaveFailure(imageFilename, request.log);
+      next(error);
+    }
   },
 );
 
@@ -78,6 +142,7 @@ router.post(
 router.patch(
   "/:eventId",
   requireEventManager,
+  parseEventMultipart,
   async (request, response, next) => {
     const id = Number(request.params.eventId);
     if (!Number.isSafeInteger(id) || id <= 0) {
@@ -94,11 +159,29 @@ router.patch(
       );
     }
 
-    const updatedEvent = await updateEventById(id, {
-      ...result.data,
-    });
+    let imageFilename: string | undefined;
+    const update = { ...result.data };
+
+    if (request.file) {
+      try {
+        const storedImage = await storeEventImage(request.file.buffer);
+        imageFilename = storedImage.filename;
+        update.imageUrl = storedImage.imageUrl;
+      } catch (error) {
+        return next(error);
+      }
+    }
+
+    let updatedEvent: Event | undefined;
+    try {
+      updatedEvent = await updateEventById(id, update);
+    } catch (error) {
+      await removeEventImageAfterSaveFailure(imageFilename, request.log);
+      return next(error);
+    }
 
     if (!updatedEvent) {
+      await removeEventImageAfterSaveFailure(imageFilename, request.log);
       return next(new HttpError(404, "Event not found"));
     }
 

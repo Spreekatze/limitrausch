@@ -116,13 +116,56 @@
           <div class="creation-form__channel row"></div>
           <q-input :model-value="title" label="Titel" filled @update:model-value="onTitleInput" />
           <q-input v-model.lazy="description" label="Beschreibung" type="textarea" filled />
-          <!-- TODO: Image -->
+          <q-input
+            :model-value="imageUrl"
+            label="Bild"
+            placeholder="Bild-URL einfügen oder rechts ein Bild hochladen"
+            outlined
+            clearable
+            :rules="[validateImageUrl]"
+            :disable="saving"
+            @update:model-value="onImageUrlInput"
+          >
+            <template #append>
+              <q-btn
+                type="button"
+                label="Hochladen"
+                icon="upload"
+                flat
+                :disable="saving"
+                @click="openImagePicker"
+              />
+            </template>
+          </q-input>
+          <input
+            ref="imageFileInput"
+            class="event-image-file-input"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            @change="onImageFileChange($event.target)"
+          />
+          <img
+            v-if="imagePreviewUrl && !imagePreviewError"
+            :src="imagePreviewUrl"
+            referrerpolicy="no-referrer"
+            alt="Eventbild-Vorschau"
+            class="event-image-preview"
+            @error="onImagePreviewError"
+          />
+          <div
+            v-if="imagePreviewUrl && imagePreviewError"
+            class="event-image-preview-error"
+            role="status"
+          >
+            Bild konnte nicht geladen werden. Verwende einen direkten, öffentlich erreichbaren
+            HTTPS-Link zur Bilddatei.
+          </div>
           <!-- TODO: isPublic -->
           <q-btn v-if="!isEditMode" label="Formular zurücksetzen" @click="resetForm" />
           <q-btn
             :label="isEditMode ? 'Änderungen speichern' : 'Event erstellen'"
             type="submit"
-            :disable="!creationAllowed || loading"
+            :disable="!creationAllowed || loading || saving"
           />
         </q-form>
       </q-card-section>
@@ -142,9 +185,11 @@ import { GAME_CONTENT } from '@/constants/game-content';
 import { useAuthStore } from '@/stores/auth-store';
 import { getGuildIconUrl } from '@/utils/discordGuild';
 import { getUserErrorMessage } from '@/utils/error-messages';
+import { resolveEventImageUrl } from '@/utils/eventImageUrl';
 import { createLocalizedSearchFields } from '@/utils/searchOptions';
 import {
   API_ERROR_CODES,
+  type CreateEvent,
   type DiscordChannel,
   type Event,
   type EventDiscordUser,
@@ -152,7 +197,7 @@ import {
   type EventType,
   type UserGuild,
 } from '@limitrausch/contracts';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -250,6 +295,16 @@ const generatedTitle = computed(() => {
 
 const description = ref<string>('');
 const imageUrl = ref<string>('');
+const selectedImage = ref<File | null>(null);
+const imageFileInput = ref<HTMLInputElement | null>(null);
+const localImagePreviewUrl = ref<string | null>(null);
+const imagePreviewError = ref(false);
+const saving = ref(false);
+const imagePreviewUrl = computed(
+  () =>
+    localImagePreviewUrl.value ??
+    (imageUrl.value ? resolveEventImageUrl(imageUrl.value) : undefined),
+);
 const isPublic = ref<boolean>(false); //TODO: enable this as toggle when you enable the feature
 const channel = ref<DiscordChannel | undefined>(undefined);
 const leader = ref<EventDiscordUser | undefined>(undefined);
@@ -264,6 +319,12 @@ const leaderSelection = computed<EventDiscordUser[]>({
 const creationAllowed = computed(() =>
   Boolean(title.value && startTime.value && endTime.value && type.value),
 );
+
+watch(imagePreviewUrl, () => {
+  imagePreviewError.value = false;
+});
+
+onBeforeUnmount(clearLocalImagePreview);
 
 watch(
   () => [route.params.mode, route.query.eventId] as const,
@@ -365,6 +426,7 @@ function goBack() {
 }
 
 function resetForm() {
+  clearLocalImagePreview();
   eventToEdit.value = null;
   loadError.value = null;
   date.value = '';
@@ -379,6 +441,9 @@ function resetForm() {
   titleEdited.value = false;
   description.value = '';
   imageUrl.value = '';
+  selectedImage.value = null;
+  imagePreviewError.value = false;
+  saving.value = false;
   isPublic.value = false;
   channel.value = undefined;
   leader.value = undefined;
@@ -386,6 +451,7 @@ function resetForm() {
 }
 
 function setFormFromEvent(event: Event) {
+  clearLocalImagePreview();
   eventToEdit.value = event;
   type.value = event.eventType;
   content.value = event.eventContent;
@@ -474,7 +540,89 @@ function onTitleInput(value: string | number | null) {
   titleEdited.value = title.value.trim() !== '';
 }
 
+function validateImageUrl(value: string | null): true | string {
+  if (!value) return true;
+
+  const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+  const uploadedImagePath = `${apiBaseUrl}/events/images/`;
+  const storedImagePath = '/events/images/';
+  const imagePath = value.startsWith(storedImagePath)
+    ? value.slice(storedImagePath.length)
+    : value.startsWith(uploadedImagePath)
+      ? value.slice(uploadedImagePath.length)
+      : undefined;
+  if (
+    imagePath !== undefined &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:gif|jpg|png|webp)$/.test(
+      imagePath,
+    )
+  ) {
+    return true;
+  }
+
+  try {
+    const url = new URL(value);
+    if (['http:', 'https:'].includes(url.protocol)) return true;
+    return 'Bitte gib einen HTTP- oder HTTPS-Link an.';
+  } catch {
+    return 'Bitte gib einen gültigen Bild-Link an.';
+  }
+}
+
+function clearLocalImagePreview() {
+  if (localImagePreviewUrl.value) {
+    URL.revokeObjectURL(localImagePreviewUrl.value);
+    localImagePreviewUrl.value = null;
+  }
+}
+
+function openImagePicker() {
+  imageFileInput.value?.click();
+}
+
+function onImageFileChange(target: EventTarget | null) {
+  if (!(target instanceof HTMLInputElement)) return;
+
+  const file = target.files?.[0];
+  target.value = '';
+  if (!file) return;
+
+  if (file.size > 8 * 1024 * 1024) {
+    notify.error('Das Bild darf höchstens 8 MB groß sein.');
+    return;
+  }
+
+  if (file.type && !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    notify.error('Bitte wähle ein PNG-, JPEG- oder WebP-Bild aus.');
+    return;
+  }
+
+  clearLocalImagePreview();
+  selectedImage.value = file;
+  imageUrl.value = '';
+  localImagePreviewUrl.value = URL.createObjectURL(file);
+}
+
+function onImageUrlInput(value: string | number | null) {
+  const nextValue = String(value ?? '').trim();
+  imageUrl.value = nextValue;
+  if (nextValue && selectedImage.value) {
+    selectedImage.value = null;
+    clearLocalImagePreview();
+  }
+}
+
+function onImagePreviewError() {
+  imagePreviewError.value = true;
+}
+
 async function submitEvent() {
+  const imageUrlResult = validateImageUrl(imageUrl.value);
+  if (imageUrlResult !== true) {
+    notify.error(imageUrlResult);
+    return;
+  }
+
   const guildData = guild.value;
   if (!guildData) {
     notify.error('Bitte wähle einen Discord-Server aus.');
@@ -487,10 +635,12 @@ async function submitEvent() {
     return;
   }
 
+  saving.value = true;
   try {
     const times = toUnixTimes(date.value, startTime.value, endTime.value);
+    const imageFile = selectedImage.value ?? undefined;
     if (isEditMode.value && eventToEdit.value) {
-      await updateEventById(eventToEdit.value.id, {
+      const update = {
         title: title.value,
         description: description.value,
         imageUrl: imageUrl.value,
@@ -503,43 +653,52 @@ async function submitEvent() {
         isPublic: isPublic.value,
         leader: leader.value,
         coLeaders: coLeaders.value,
-      });
+      };
+      if (imageFile) {
+        await updateEventById(eventToEdit.value.id, update, imageFile);
+      } else {
+        await updateEventById(eventToEdit.value.id, update);
+      }
     } else {
-      await createEventOnGuild(
-        {
-          creator: {
-            name: creator.username,
-            id: creator.id,
-          },
-          leader: leader.value ?? {
-            name: creator.username,
-            id: creator.id,
-          },
-          coLeaders: coLeaders.value,
-          title: title.value,
-          description: description.value,
-          imageUrl: imageUrl.value,
-          startTime: times.startTime,
-          endTime: times.endTime,
-          eventType: type.value!,
-          eventContent: content.value,
-          eventDifficulty: difficulty.value,
-          eventGoal: goal.value,
-          isPublic: isPublic.value,
-          discordGuild: {
-            id: guildData.id,
-            name: guildData.name,
-            icon: guildData.icon ?? undefined,
-            textChannelId: channel.value?.id,
-            textChannelName: channel.value?.name,
-          },
+      const event: CreateEvent = {
+        creator: {
+          name: creator.username,
+          id: creator.id,
         },
-        guildData.id,
-      );
+        leader: leader.value ?? {
+          name: creator.username,
+          id: creator.id,
+        },
+        coLeaders: coLeaders.value,
+        title: title.value,
+        description: description.value,
+        imageUrl: imageUrl.value,
+        startTime: times.startTime,
+        endTime: times.endTime,
+        eventType: type.value!,
+        eventContent: content.value,
+        eventDifficulty: difficulty.value,
+        eventGoal: goal.value,
+        isPublic: isPublic.value,
+        discordGuild: {
+          id: guildData.id,
+          name: guildData.name,
+          icon: guildData.icon ?? undefined,
+          textChannelId: channel.value?.id,
+          textChannelName: channel.value?.name,
+        },
+      };
+      if (imageFile) {
+        await createEventOnGuild(event, guildData.id, imageFile);
+      } else {
+        await createEventOnGuild(event, guildData.id);
+      }
     }
     await router.push({ name: '/event-list', query: { serverId: guildData.id } });
   } catch (error) {
     notify.error(getUserErrorMessage(error));
+  } finally {
+    saving.value = false;
   }
 }
 </script>
@@ -593,5 +752,22 @@ async function submitEvent() {
 
 .q-time__header {
   display: none;
+}
+
+.event-image-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  margin: 10px;
+  object-fit: contain;
+}
+
+.event-image-file-input {
+  display: none;
+}
+
+.event-image-preview-error {
+  margin: 10px;
+  color: var(--q-negative);
 }
 </style>

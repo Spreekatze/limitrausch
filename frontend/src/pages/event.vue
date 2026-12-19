@@ -42,7 +42,11 @@
         <div class="event-description__text">
           {{ event.description }}
         </div>
-        <q-img class="event-description__image" :src="event.imageUrl" alt="Event image" />
+        <q-img
+          class="event-description__image"
+          :src="resolveEventImageUrl(event.imageUrl)"
+          alt="Event image"
+        />
       </q-card-section>
 
       <q-separator />
@@ -88,6 +92,7 @@ import { getUserErrorMessage } from '@/utils/error-messages';
 import { getJobIcon } from '@/constants/job-icons';
 import { formatEventDay, formatEventTime, getEventTitle } from '@/utils/calendar';
 import { getGuildIconUrl } from '@/utils/discordGuild';
+import { resolveEventImageUrl } from '@/utils/eventImageUrl';
 import { EVENT_TYPE, type Event, STATUS_TYPE } from '@limitrausch/contracts';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';

@@ -15,6 +15,15 @@ export type { Event, EventType };
 export type DiscordUser = EventDiscordUser;
 export type ApiEventsResponse = EventsResponse;
 
+function createEventRequestBody(event: object, imageFile?: File): string | FormData {
+  if (!imageFile) return JSON.stringify(event);
+
+  const formData = new FormData();
+  formData.append('event', JSON.stringify(event));
+  formData.append('image', imageFile, imageFile.name);
+  return formData;
+}
+
 export async function getEvents(
   date?: Date,
   guildId?: string,
@@ -102,14 +111,20 @@ export async function importRaidHelperEvent(eventId: string): Promise<RaidHelper
 export async function createEventOnGuild(
   event: CreateEvent,
   guildId: string,
+  imageFile?: File,
 ): Promise<ApiEventsResponse> {
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-  const response = await fetch(`${apiBaseUrl}/events/${encodeURIComponent(guildId)}/new`, {
+  const body = createEventRequestBody(event, imageFile);
+  const request: RequestInit = {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(event),
+    body,
+  };
+  if (typeof body === 'string') {
+    request.headers = { 'Content-Type': 'application/json' };
+  }
+
+  const response = await fetch(`${apiBaseUrl}/events/${encodeURIComponent(guildId)}/new`, {
+    ...request,
   });
   if (!response.ok) {
     await handleApiError(response);
@@ -139,14 +154,23 @@ export async function getEventById(eventId: string): Promise<Event> {
   return result.data;
 }
 
-export async function updateEventById(eventId: number, update: UpdateEvent): Promise<Event> {
+export async function updateEventById(
+  eventId: number,
+  update: UpdateEvent,
+  imageFile?: File,
+): Promise<Event> {
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-  const response = await fetch(`${apiBaseUrl}/events/${encodeURIComponent(eventId)}`, {
+  const body = createEventRequestBody(update, imageFile);
+  const request: RequestInit = {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(update),
+    body,
+  };
+  if (typeof body === 'string') {
+    request.headers = { 'Content-Type': 'application/json' };
+  }
+
+  const response = await fetch(`${apiBaseUrl}/events/${encodeURIComponent(eventId)}`, {
+    ...request,
   });
 
   if (!response.ok) {

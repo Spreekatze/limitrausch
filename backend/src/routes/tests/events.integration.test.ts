@@ -9,6 +9,10 @@ import {
 } from "vitest";
 import express from "express";
 import type { AddressInfo } from "node:net";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import sharp from "sharp";
 import {
   API_ERROR_CODES,
   EVENT_TYPE,
@@ -105,8 +109,32 @@ let server: ReturnType<typeof app.listen>;
 let baseUrl: string;
 let sessionCookie: string;
 let authenticatedFetch: ReturnType<typeof createAuthenticatedFetch>;
+let imageDirectory: string;
+
+async function createTestPng(): Promise<Buffer> {
+  return sharp({
+    create: {
+      width: 16,
+      height: 16,
+      channels: 3,
+      background: "#336699",
+    },
+  })
+    .png()
+    .toBuffer();
+}
+
+function createPngBlob(image: Buffer): Blob {
+  const data = new Uint8Array(image.byteLength);
+  data.set(image);
+  return new Blob([data], { type: "image/png" });
+}
 
 beforeAll(async () => {
+  imageDirectory = await mkdtemp(
+    resolve(tmpdir(), "limitrausch-event-images-"),
+  );
+  process.env.EVENT_IMAGE_UPLOAD_DIR = imageDirectory;
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/events`;
@@ -116,6 +144,8 @@ afterAll(async () => {
   await new Promise<void>((resolve, reject) =>
     server.close((error) => (error ? reject(error) : resolve())),
   );
+  delete process.env.EVENT_IMAGE_UPLOAD_DIR;
+  await rm(imageDirectory, { recursive: true, force: true });
 });
 
 beforeEach(async () => {
@@ -147,6 +177,163 @@ beforeEach(async () => {
 });
 
 describe("events HTTP routes", () => {
+  it("saves and serves an image submitted with its new event", async () => {
+    const image = await createTestPng();
+    const body = new FormData();
+    body.append(
+      "event",
+      JSON.stringify({
+        title: "Image event",
+        eventType: EVENT_TYPE.TRIAL,
+        startTime: 300,
+        endTime: 400,
+        isPublic: false,
+        discordGuild: { id: guild.id, name: guild.name },
+      }),
+    );
+    body.append("image", createPngBlob(image), "event.png");
+
+    const created = await authenticatedFetch(`${baseUrl}/${guild.id}/new`, {
+      method: "POST",
+      body,
+    });
+
+    expect(created.status).toBe(201);
+    expect(mocks.addEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Image event",
+        imageUrl: expect.stringMatching(/^\/events\/images\/.*\.webp$/),
+      }),
+      guild,
+    );
+    const addedEvent = mocks.addEvent.mock.calls[0][0];
+    const filename = addedEvent.imageUrl?.split("/").pop();
+    if (!filename) throw new Error("Expected uploaded event image URL");
+    expect(filename).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/,
+    );
+    const storedImage = await readFile(resolve(imageDirectory, filename));
+    expect((await sharp(storedImage).metadata()).format).toBe("webp");
+
+    const served = await httpFetch(`${baseUrl}/images/${filename}`);
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toContain("image/webp");
+    expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(Buffer.from(await served.arrayBuffer())).toEqual(storedImage);
+
+    const invalidBody = new FormData();
+    invalidBody.append(
+      "event",
+      JSON.stringify({
+        title: "Bad image event",
+        eventType: EVENT_TYPE.TRIAL,
+        startTime: 300,
+        endTime: 400,
+        isPublic: false,
+        discordGuild: { id: guild.id, name: guild.name },
+      }),
+    );
+    invalidBody.append("image", new Blob(["not an image"]), "not-image.png");
+    const rejected = await authenticatedFetch(`${baseUrl}/${guild.id}/new`, {
+      method: "POST",
+      body: invalidBody,
+    });
+    expect(rejected.status).toBe(400);
+
+    const oversizedBody = new FormData();
+    oversizedBody.append(
+      "event",
+      JSON.stringify({
+        title: "Oversized image event",
+        eventType: EVENT_TYPE.TRIAL,
+        startTime: 300,
+        endTime: 400,
+        isPublic: false,
+        discordGuild: { id: guild.id, name: guild.name },
+      }),
+    );
+    oversizedBody.append(
+      "image",
+      new Blob([Buffer.alloc(8 * 1024 * 1024 + 1)]),
+      "large.png",
+    );
+    const oversized = await authenticatedFetch(`${baseUrl}/${guild.id}/new`, {
+      method: "POST",
+      body: oversizedBody,
+    });
+    expect(oversized.status).toBe(413);
+  });
+
+  it("removes an uploaded image if event creation fails", async () => {
+    const existingFiles = await readdir(imageDirectory);
+    const image = await createTestPng();
+    mocks.addEvent.mockRejectedValueOnce(new Error("Database unavailable"));
+    const body = new FormData();
+    body.append(
+      "event",
+      JSON.stringify({
+        title: "Failed event",
+        eventType: EVENT_TYPE.TRIAL,
+        startTime: 300,
+        endTime: 400,
+        isPublic: false,
+        discordGuild: { id: guild.id, name: guild.name },
+      }),
+    );
+    body.append("image", createPngBlob(image), "event.png");
+
+    const response = await authenticatedFetch(`${baseUrl}/${guild.id}/new`, {
+      method: "POST",
+      body,
+    });
+
+    expect(response.status).toBe(500);
+    await expect(readdir(imageDirectory)).resolves.toEqual(existingFiles);
+  });
+
+  it("rejects image submissions without event-manager authorization", async () => {
+    const body = new FormData();
+    body.append("event", JSON.stringify({ title: "Unauthorized event" }));
+    body.append(
+      "image",
+      new Blob([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])]),
+      "event.png",
+    );
+
+    const response = await httpFetch(`${baseUrl}/${guild.id}/new`, {
+      method: "POST",
+      body,
+    });
+
+    expect(response.status).toBe(401);
+  });
+
+  it("saves a replacement image with an event update", async () => {
+    const image = await createTestPng();
+    const body = new FormData();
+    body.append("event", JSON.stringify({ title: "Updated event" }));
+    body.append("image", createPngBlob(image), "event.png");
+
+    const response = await authenticatedFetch(`${baseUrl}/1`, {
+      method: "PATCH",
+      body,
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.updateEventById).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        title: "Updated event",
+        imageUrl: expect.stringMatching(/^\/events\/images\/.*\.webp$/),
+      }),
+    );
+    const update = mocks.updateEventById.mock.calls[0][1];
+    const filename = update.imageUrl?.split("/").pop();
+    if (!filename) throw new Error("Expected updated event image URL");
+    const storedImage = await readFile(resolve(imageDirectory, filename));
+    expect((await sharp(storedImage).metadata()).format).toBe("webp");
+  });
+
   it("returns events for the requested guild", async () => {
     const response = await authenticatedFetch(`${baseUrl}?guildId=${guild.id}`);
 
@@ -197,6 +384,24 @@ describe("events HTTP routes", () => {
       expect.objectContaining({ title: "New event" }),
       guild,
     );
+
+    const mismatchedGuild = await authenticatedFetch(
+      `${baseUrl}/${guild.id}/new`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title: "Mismatched guild",
+          eventType: 1,
+          startTime: 300,
+          endTime: 400,
+          isPublic: false,
+          discordGuild: { id: guildB.id, name: guildB.name },
+        }),
+      },
+    );
+    expect(mismatchedGuild.status).toBe(400);
+    expect(mocks.addEvent).toHaveBeenCalledOnce();
 
     const invalid = await authenticatedFetch(`${baseUrl}/${guild.id}/new`, {
       method: "POST",

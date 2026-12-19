@@ -12,6 +12,16 @@ function isInvalidJsonError(
   );
 }
 
+function isRequestEntityTooLarge(
+  error: unknown,
+): error is Error & { type: "entity.too.large" } {
+  return (
+    error instanceof Error &&
+    "type" in error &&
+    error.type === "entity.too.large"
+  );
+}
+
 const errorHandler: ErrorRequestHandler = (error, request, response, next) => {
   if (response.headersSent) {
     next(error);
@@ -29,6 +39,19 @@ const errorHandler: ErrorRequestHandler = (error, request, response, next) => {
     response.status(status).json({
       error: {
         code: apiErrorCodeForStatus(status),
+      },
+    });
+    return;
+  }
+
+  if (isRequestEntityTooLarge(error)) {
+    request.log.warn(
+      { ...context, status: 413 },
+      "Request body exceeds the allowed size",
+    );
+    response.status(413).json({
+      error: {
+        code: apiErrorCodeForStatus(413),
       },
     });
     return;

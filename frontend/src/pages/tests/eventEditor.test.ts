@@ -77,7 +77,7 @@ const FormStub = defineComponent({
 function controlStub(name: string) {
   return defineComponent({
     name,
-    props: { label: String, modelValue: [String, Number] },
+    props: { label: String, modelValue: [String, Number, File] },
     emits: ['update:modelValue'],
     setup(props, { slots }) {
       return () => h('div', { 'data-label': props.label }, slots.default?.());
@@ -250,6 +250,66 @@ describe('EventEditor', () => {
       query: { serverId: 'guild-1' },
     });
     expect(mocks.notify.error).not.toHaveBeenCalled();
+  });
+
+  it('holds a selected image until event creation is submitted', async () => {
+    vi.mocked(createEventOnGuild).mockResolvedValue({ postedEvents: [event] });
+    const file = new File(['image'], 'event.png', { type: 'image/png' });
+    class URLWithObjectUrl extends URL {
+      static override createObjectURL = vi.fn(() => 'blob:event-image');
+      static override revokeObjectURL = vi.fn();
+    }
+    vi.stubGlobal('URL', URLWithObjectUrl);
+
+    const wrapper = mountEditor();
+    fillCreationForm(wrapper);
+    const fileInput = wrapper.get('input[type="file"]');
+    Object.defineProperty(fileInput.element, 'files', {
+      configurable: true,
+      value: [file],
+    });
+    await fileInput.trigger('change');
+    await flushPromises();
+    expect(createEventOnGuild).not.toHaveBeenCalled();
+    expect(wrapper.get('.event-image-preview').attributes('src')).toBe('blob:event-image');
+
+    wrapper.findComponent(FormStub).vm.$emit('submit');
+    await flushPromises();
+
+    expect(createEventOnGuild).toHaveBeenCalledWith(
+      expect.objectContaining({
+        imageUrl: '',
+      }),
+      'guild-1',
+      file,
+    );
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it('previews a remote image URL directly', async () => {
+    const wrapper = mountEditor();
+    const imageUrl = 'https://cdn.example.test/event-image.png';
+    findInput(wrapper, 'Bild').vm.$emit('update:modelValue', imageUrl);
+    await flushPromises();
+
+    expect(wrapper.get('.event-image-preview').attributes('src')).toBe(imageUrl);
+    await wrapper.get('.event-image-preview').trigger('error');
+    expect(wrapper.text()).toContain(
+      'Verwende einen direkten, öffentlich erreichbaren HTTPS-Link zur Bilddatei.',
+    );
+  });
+
+  it('rejects non-HTTP image URLs before submitting an event', async () => {
+    const wrapper = mountEditor();
+    fillCreationForm(wrapper);
+    findInput(wrapper, 'Bild').vm.$emit('update:modelValue', 'javascript:alert(1)');
+
+    wrapper.findComponent(FormStub).vm.$emit('submit');
+    await flushPromises();
+
+    expect(createEventOnGuild).not.toHaveBeenCalled();
+    expect(mocks.notify.error).toHaveBeenCalledWith('Bitte gib einen HTTP- oder HTTPS-Link an.');
   });
 
   it('handles an event creation error', async () => {

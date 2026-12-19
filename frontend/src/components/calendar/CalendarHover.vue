@@ -51,7 +51,7 @@
       {{ hoveredEvent.description }}
     </q-card-section>
     <q-card-section class="event-image">
-      <q-img :src="hoveredEvent.imageUrl" alt="Event image" />
+      <q-img :src="resolveEventImageUrl(hoveredEvent.imageUrl)" alt="Event image" />
     </q-card-section>
   </q-card>
 </template>
@@ -59,6 +59,7 @@
 <script setup lang="ts">
 import { formatEventDay, formatEventTime } from '@/utils/calendar';
 import { getGuildIconUrl } from '@/utils/discordGuild';
+import { resolveEventImageUrl } from '@/utils/eventImageUrl';
 import { EVENT_TYPE, type Event } from '@limitrausch/contracts';
 
 defineProps<{

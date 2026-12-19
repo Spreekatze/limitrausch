@@ -115,6 +115,62 @@ describe('event API client', () => {
     );
   });
 
+  it('submits an event and image together as multipart data', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ postedEvents: [event] }, 201));
+    const createPayload: CreateEvent = {
+      title: 'Image event',
+      eventType: 1,
+      startTime: 100,
+      endTime: 200,
+      isPublic: false,
+    };
+    const file = new File(['png'], 'event.png', { type: 'image/png' });
+
+    await createEventOnGuild(createPayload, 'guild/1', file);
+
+    const [url, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/events/guild%2F1/new');
+    expect(request.method).toBe('POST');
+    expect(request.headers).toBeUndefined();
+    expect(request.body).toBeInstanceOf(FormData);
+    const formData = request.body as FormData;
+    expect(formData.get('event')).toBe(JSON.stringify(createPayload));
+    expect(formData.get('image')).toMatchObject({
+      name: file.name,
+      size: file.size,
+      type: file.type,
+    });
+  });
+
+  it('submits an event update and replacement image together', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(event));
+    const update = { title: 'Updated with image' };
+    const file = new File(['png'], 'replacement.png', { type: 'image/png' });
+
+    await updateEventById(1, update, file);
+
+    const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(request.method).toBe('PATCH');
+    expect(request.headers).toBeUndefined();
+    expect(request.body).toBeInstanceOf(FormData);
+    const formData = request.body as FormData;
+    expect(formData.get('event')).toBe(JSON.stringify(update));
+    expect(formData.get('image')).toMatchObject({
+      name: file.name,
+      size: file.size,
+      type: file.type,
+    });
+  });
+
+  it('includes an image URL when fetching an event', async () => {
+    const imageUrl = '/events/images/12345678-1234-1234-1234-123456789abc.png';
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...event, imageUrl }));
+
+    await expect(getEventById('1')).resolves.toMatchObject({
+      imageUrl,
+    });
+  });
+
   it('deletes events successfully without requiring a response body', async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(deleteEventById(1)).resolves.toBeUndefined();

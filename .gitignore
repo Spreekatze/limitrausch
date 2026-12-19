@@ -14,6 +14,8 @@ coverage
 /dist
 /frontend/dist
 /backend/dist
+/backend/data/
+/backend/uploads/
 /contracts/dist
 /quasar.config.*.temporary.compiled*
 
