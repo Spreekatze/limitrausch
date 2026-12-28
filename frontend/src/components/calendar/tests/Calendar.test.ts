@@ -31,7 +31,7 @@ const global = {
 
 function mountCalendar(viewMonthly = true) {
   return mount(Calendar, {
-    props: { eventsByDay, displayedWeeks, viewMonthly },
+    props: { eventsByDay, displayedWeeks, viewMonthly, currentDate: day },
     global,
   });
 }
@@ -56,7 +56,12 @@ describe('Calendar', () => {
   it('renders exactly the Monday-to-Sunday dates supplied for the weekly view', () => {
     const week = Array.from({ length: 7 }, (_, index) => new Date(2026, 10, 9 + index, 12));
     const wrapper = mount(Calendar, {
-      props: { eventsByDay: new Map(), displayedWeeks: [week], viewMonthly: false },
+      props: {
+        eventsByDay: new Map(),
+        displayedWeeks: [week],
+        viewMonthly: false,
+        currentDate: day,
+      },
       global,
     });
 

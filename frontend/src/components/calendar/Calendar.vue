@@ -19,13 +19,13 @@
           class="calendar-day"
           :class="{
             'calendar-day--today': isToday(day),
-            'calendar-day--inactive': !isCurrentMonth(day),
+            'calendar-day--inactive': !isCurrentMonth(day, props.currentDate),
           }"
         >
           <span
             class="calendar-day__number"
             :class="{
-              'calendar-day__number--inactive': !isCurrentMonth(day),
+              'calendar-day__number--inactive': !isCurrentMonth(day, props.currentDate),
               'calendar-day__number--today': isToday(day),
             }"
           >
@@ -45,7 +45,7 @@
                 :class="[
                   `calendar-event--${getEventColor(event)}`,
                   {
-                    'calendar-event--inactive': !isCurrentMonth(day),
+                    'calendar-event--inactive': !isCurrentMonth(day, props.currentDate),
                     'calendar-event--today': isToday(day),
                   },
                 ]"
@@ -116,6 +116,7 @@ const props = defineProps<{
   eventsByDay: ReadonlyMap<string, Event[]>;
   viewMonthly: boolean;
   displayedWeeks: Date[][];
+  currentDate: Date;
 }>();
 const router = useRouter();
 const hoverCard = ref<HTMLElement | null>(null);

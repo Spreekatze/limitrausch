@@ -1,20 +1,10 @@
 <template>
   <div class="events-page">
-    <div class="events-toolbar">
-      <div class="page-title">
-        <h3>Event-Kalendar</h3>
-      </div>
-      <div>
-        <div class="weekly-export-controls" v-if="isAdmin">
-          <q-btn
-            color="primary"
-            icon="download"
-            label="Aktuelle Woche herunterladen"
-            :loading="isExporting"
-            @click="downloadWeekAsImage"
-          />
-          <q-btn @click="showCreateDialog = true">Event erstellen</q-btn>
-        </div>
+    <div class="calendar-page-header">
+      <h3>Event-Kalendar</h3>
+    </div>
+    <div class="calendar-toolbar">
+      <div class="calendar-toolbar__left">
         <q-select
           v-model="calendarViewMonthly"
           :options="calendarOptions"
@@ -22,21 +12,58 @@
           map-options
           outlined
           dense
-          label="Ansicht"
           class="calendar-view-select"
         />
+        <CalendarEventFilter v-model="eventFilters" :events="events" />
+      </div>
+
+      <div class="calendar-toolbar__navigation">
+        <q-btn
+          flat
+          round
+          icon="chevron_left"
+          aria-label="Vorheriger Zeitraum"
+          @click="navigateCalendar(-1)"
+        />
+        <div class="calendar-toolbar__month">{{ displayedMonth }}</div>
+        <q-btn
+          flat
+          round
+          icon="chevron_right"
+          aria-label="Nächster Zeitraum"
+          @click="navigateCalendar(1)"
+        />
+      </div>
+
+      <div class="calendar-toolbar__actions">
+        <div class="weekly-export-controls">
+          <q-btn
+            color="primary"
+            icon="download"
+            label="Wochenbild exportieren"
+            :loading="isExporting"
+            @click="downloadWeekAsImage"
+          />
+          <q-btn
+            color="primary"
+            icon="add"
+            label="Event erstellen"
+            @click="showCreateDialog = true"
+          />
+        </div>
       </div>
     </div>
     <ListCalendar
       v-if="$q.screen.width < 1170"
       :events-by-day="eventsByDay"
-      :displayedWeeks="displayedWeeks"
+      :displayed-weeks="displayedWeeks"
     />
     <Calendar
       v-else
       :events-by-day="eventsByDay"
-      :displayedWeeks="displayedWeeks"
-      :viewMonthly="calendarViewMonthly"
+      :displayed-weeks="displayedWeeks"
+      :view-monthly="calendarViewMonthly"
+      :current-date="currentDate"
     />
   </div>
   <q-dialog v-model="showCreateDialog">
@@ -57,6 +84,7 @@ import { getEvents, type Event } from '../api/events';
 import { getMonthlyCalendarStartDate } from '../utils/calendar';
 import { type UserGuild } from '@limitrausch/contracts';
 import Calendar from '@/components/calendar/Calendar.vue';
+import CalendarEventFilter from '@/components/calendar/CalendarEventFilter.vue';
 import { useAuthStore } from '@/stores/auth-store';
 import { downloadWeeklyCalendarAsImage } from '../utils/calendar-export';
 import ListCalendar from '@/components/calendar/ListCalendar.vue';
@@ -64,6 +92,11 @@ import { useRouter } from 'vue-router';
 import { useNotify } from '@/composable/useNotify';
 import { getUserErrorMessage } from '@/utils/error-messages';
 import GuildSelect from '@/components/GuildSelect.vue';
+import {
+  createCalendarEventFilters,
+  filterCalendarEvents,
+  type CalendarEventFilters,
+} from '@/utils/calendar-event-filter';
 
 definePage({
   path: '/kalender',
@@ -72,20 +105,20 @@ definePage({
 
 const authStore = useAuthStore();
 const notify = useNotify();
-const isAdmin = computed(() => authStore.isAdmin);
 const isExporting = ref(false);
 
-const now = new Date();
+const currentDate = ref(new Date());
 const calendarViewMonthly = ref<boolean>(true);
 const calendarOptions: { label: string; value: boolean }[] = [
-  { label: 'Aktueller Monat', value: true },
-  { label: 'Aktuelle Woche', value: false },
+  { label: 'Monat', value: true },
+  { label: 'Woche', value: false },
 ];
 const events = ref<Event[]>([]);
+const eventFilters = ref<CalendarEventFilters>(createCalendarEventFilters());
 const eventsByDay = computed(() => {
   const groupedEvents = new Map<string, Event[]>();
 
-  for (const event of events.value) {
+  for (const event of filterCalendarEvents(events.value, eventFilters.value)) {
     const key = new Date(event.startTime * 1000).toDateString();
     const dayEvents = groupedEvents.get(key) ?? [];
     dayEvents.push(event);
@@ -98,7 +131,10 @@ const eventsByDay = computed(() => {
 
   return groupedEvents;
 });
-const monthlyWeeksDateArray = computed(() => generateMonthlyWeekArray());
+const displayedMonth = computed(() =>
+  currentDate.value.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }),
+);
+const monthlyWeeksDateArray = computed(() => generateMonthlyWeekArray(currentDate.value));
 const displayedWeeks = computed(() => generateDisplayedWeekDates());
 
 const showCreateDialog = ref<boolean>(false);
@@ -123,11 +159,14 @@ async function downloadWeekAsImage(): Promise<void> {
   isExporting.value = true;
 
   try {
-    const today = new Date();
     const week = monthlyWeeksDateArray.value.filter((week) =>
-      week.some((day) => day.toDateString() === today.toDateString()),
+      week.some((day) => day.toDateString() === currentDate.value.toDateString()),
     );
-    await downloadWeeklyCalendarAsImage(week[0]!, eventsByDay.value);
+    const selectedWeek = week[0];
+    if (!selectedWeek) {
+      throw new Error('Die ausgewählte Kalenderwoche konnte nicht gefunden werden.');
+    }
+    await downloadWeeklyCalendarAsImage(selectedWeek, eventsByDay.value);
   } catch (error) {
     notify.error(error instanceof Error ? error.message : String(error));
   } finally {
@@ -135,9 +174,20 @@ async function downloadWeekAsImage(): Promise<void> {
   }
 }
 
-function generateMonthlyWeekArray(): Date[][] {
-  const year = now.getFullYear();
-  const month = now.getMonth();
+function navigateCalendar(direction: -1 | 1): void {
+  const date = new Date(currentDate.value);
+  if (calendarViewMonthly.value) {
+    currentDate.value = new Date(date.getFullYear(), date.getMonth() + direction, 1);
+    return;
+  }
+
+  date.setDate(date.getDate() + direction * 7);
+  currentDate.value = date;
+}
+
+function generateMonthlyWeekArray(date: Date): Date[][] {
+  const year = date.getFullYear();
+  const month = date.getMonth();
   const firstDayOfMonth = new Date(year, month, 1);
   const leadingDays = (firstDayOfMonth.getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -158,7 +208,7 @@ function generateDisplayedWeekDates() {
     return monthlyWeeksDateArray.value;
   }
   return monthlyWeeksDateArray.value.filter((week) =>
-    week.some((day) => day.toDateString() === now.toDateString()),
+    week.some((day) => day.toDateString() === currentDate.value.toDateString()),
   );
 }
 
@@ -171,37 +221,4 @@ function onGuildSelected(selectedGuild: UserGuild | null) {
 }
 </script>
 
-<style lang="scss" scoped>
-.events-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  max-width: 1500px;
-  margin: 16px auto 16px;
-
-  .page-title {
-    flex-grow: 1;
-    justify-content: center;
-    display: flex;
-    h3 {
-      margin: 0;
-    }
-  }
-}
-
-.calendar-view-select {
-  width: 180px;
-}
-
-@media (max-width: 480px) {
-  .events-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .calendar-view-select {
-    width: 100%;
-  }
-}
-</style>
+<style lang="scss" scoped src="../css/calendar/calendar-page.scss"></style>

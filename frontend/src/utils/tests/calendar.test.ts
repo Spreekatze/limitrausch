@@ -228,6 +228,11 @@ describe('calendar date helpers', () => {
     expect(isCurrentMonth(date)).toBe(expected);
   });
 
+  it('checks the month against the displayed calendar date', () => {
+    expect(isCurrentMonth(new Date(2026, 11, 1), new Date(2026, 11, 15))).toBe(true);
+    expect(isCurrentMonth(new Date(2026, 10, 30), new Date(2026, 11, 15))).toBe(false);
+  });
+
   it.each([
     { label: 'start of today', date: new Date(2026, 10, 3, 0, 0), expected: true },
     { label: 'end of today', date: new Date(2026, 10, 3, 23, 59), expected: true },
