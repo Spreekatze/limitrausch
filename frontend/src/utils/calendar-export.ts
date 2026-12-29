@@ -180,7 +180,7 @@ function getStyle(name: string): string {
 function getEventColor(event: Event): string {
   if (event.endTime < Date.now() / 1000) return 'archived';
   if (event.eventDifficulty) {
-    return String(event.eventDifficulty);
+    return 'difficulty-' + String(event.eventDifficulty);
   }
   if (event.discordGuild?.textChannelId === '1408186147896819822')
     return 'difficulty-' + String(EVENT_DIFFICULTY.EASY);
