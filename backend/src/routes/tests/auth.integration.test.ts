@@ -26,7 +26,7 @@ const authUser: AuthUser = {
   id: "user-1",
   username: "Alice",
   avatar: "avatar",
-  manageableGuilds: [],
+  userGuilds: [],
 };
 vi.mock("../../discordBot/guildService.js", () => ({
   getGuilds: vi.fn(),
@@ -193,7 +193,7 @@ describe("authentication HTTP routes", () => {
       id: "user-1",
       username: "Alice",
       avatar: "avatar",
-      manageableGuilds: [],
+      userGuilds: [],
     });
     expect(sessionData.discordOAuthState).toBeUndefined();
     expect(sessionData.discordAccessToken).toBe("access-token");

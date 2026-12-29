@@ -21,7 +21,7 @@ router.get(
       return next(new HttpError(400, "Import failed due to invalid guild id"));
     }
 
-    const guild = request.session.authUser?.manageableGuilds.find(
+    const guild = request.session.authUser?.userGuilds.find(
       (guild) => guild.id === guildId,
     );
     if (!guild) {
@@ -63,7 +63,7 @@ router.get("/:eventId", requireAuth, async (request, response, next) => {
   if (typeof eventId !== "string") {
     return next(new HttpError(400, "Import failed due to invalid event id"));
   }
-  const userGuilds = request.session.authUser?.manageableGuilds;
+  const userGuilds = request.session.authUser?.userGuilds;
   if (!userGuilds) {
     return next(
       new HttpError(404, "Import failed due to missing guild information"),

@@ -40,7 +40,7 @@ const authUser: AuthUser = {
   id: "user-1",
   username: "Alice",
   avatar: "avatar",
-  manageableGuilds: [],
+  userGuilds: [],
 };
 const config = {
   id: guildId,

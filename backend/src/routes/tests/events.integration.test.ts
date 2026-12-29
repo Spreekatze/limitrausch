@@ -79,7 +79,7 @@ const authUser = {
   id: "user-1",
   username: "Alice",
   avatar: "avatar",
-  manageableGuilds: [guild],
+  userGuilds: [guild],
 };
 const event = {
   id: 1,
@@ -253,7 +253,7 @@ describe("events HTTP routes", () => {
 
   it("does not let a Guild B manager edit or delete a Guild A event", async () => {
     const guildBCookie = await createTestSessionCookie(baseUrl, {
-      authUser: { ...authUser, manageableGuilds: [guildB] },
+      authUser: { ...authUser, userGuilds: [guildB] },
     });
     const guildAManagerRole = "guild-a-manager";
     const guildBManagerRole = "guild-b-manager";
@@ -338,7 +338,7 @@ describe("events HTTP routes", () => {
     const nonManagerCookie = await createTestSessionCookie(baseUrl, {
       authUser: {
         ...authUser,
-        manageableGuilds: [{ ...guild, hasEventManagingRights: false }],
+        userGuilds: [{ ...guild, hasEventManagingRights: false }],
       },
     });
 

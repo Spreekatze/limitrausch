@@ -103,7 +103,7 @@ describe("database query adapters", () => {
         id: "user-1",
         username: "Alice",
         avatar: "avatar",
-        manageableGuilds: [],
+        userGuilds: [],
       },
       client,
     );

@@ -70,7 +70,7 @@
     <q-card style="min-width: 350px">
       <GuildSelect
         v-model="guild"
-        :guilds="authStore.user?.manageableGuilds ?? []"
+        :guilds="authStore.user?.userGuilds ?? []"
         placeholder="Server auswählen/eingeben"
         @update:model-value="onGuildSelected"
       />

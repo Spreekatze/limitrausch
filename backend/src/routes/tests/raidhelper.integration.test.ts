@@ -54,7 +54,7 @@ const authUser: AuthUser = {
   id: "user-1",
   username: "Alice",
   avatar: "avatar",
-  manageableGuilds: [guild],
+  userGuilds: [guild],
 };
 const discordFetchMock = vi.fn();
 const result: RaidHelperImportResponse = {
@@ -123,7 +123,7 @@ describe("RaidHelper import routes", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(result);
     expect(mocks.importRaidHelperEventById).toHaveBeenCalledWith(
-      authUser.manageableGuilds,
+      authUser.userGuilds,
       "event-123",
     );
   });

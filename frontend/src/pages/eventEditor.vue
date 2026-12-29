@@ -6,7 +6,7 @@
       <q-card-section>
         <GuildSelect
           :model-value="null"
-          :guilds="manageableGuilds"
+          :guilds="eventManagingGuilds"
           placeholder="Server auswählen"
           @update:model-value="selectGuild"
         />
@@ -170,13 +170,13 @@ const eventToEdit = ref<Event | null>(null);
 const loading = ref(false);
 const loadError = ref<string | null>(null);
 const isEditMode = computed(() => route.params.mode === 'bearbeiten');
-const manageableGuilds = computed(
-  () => authStore.user?.manageableGuilds.filter((item) => item.hasEventManagingRights) ?? [],
+const eventManagingGuilds = computed(
+  () => authStore.user?.userGuilds.filter((item) => item.hasEventManagingRights) ?? [],
 );
 const guild = computed(() =>
   isEditMode.value
     ? eventToEdit.value?.discordGuild
-    : manageableGuilds.value.find((item) => item.id === String(route.query.serverId)),
+    : eventManagingGuilds.value.find((item) => item.id === String(route.query.serverId)),
 );
 
 const date = ref<string>('');

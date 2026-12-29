@@ -34,7 +34,7 @@ vi.mock('@/stores/auth-store', () => ({
     user: {
       id: 'user-1',
       username: 'Alice',
-      manageableGuilds: [
+      userGuilds: [
         {
           id: 'guild-1',
           name: 'Test Guild',

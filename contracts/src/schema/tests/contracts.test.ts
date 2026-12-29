@@ -143,7 +143,7 @@ describe("shared API contracts", () => {
       id: "user-1",
       username: "Alice",
       avatar: "avatar",
-      manageableGuilds: [],
+      userGuilds: [],
     };
 
     expect(authStatusResponseSchema.parse(guest)).toEqual(guest);
@@ -163,7 +163,7 @@ describe("shared API contracts", () => {
     expect(
       authUserSchema.safeParse({
         ...user,
-        manageableGuilds: [{ id: "g", name: "G" }],
+        userGuilds: [{ id: "g", name: "G" }],
       }).success,
     ).toBe(false);
   });
