@@ -33,6 +33,7 @@
           aria-label="Nächster Zeitraum"
           @click="navigateCalendar(1)"
         />
+        <q-btn outline dense color="primary" label="Heute" @click="goToToday" />
       </div>
 
       <div v-if="hasRightsOnAetherisGuild" class="calendar-toolbar__actions">
@@ -217,6 +218,10 @@ function navigateCalendar(direction: -1 | 1): void {
 
   date.setDate(date.getDate() + direction * 7);
   currentDate.value = date;
+}
+
+function goToToday(): void {
+  currentDate.value = new Date();
 }
 
 function generateMonthlyWeekArray(date: Date): Date[][] {
