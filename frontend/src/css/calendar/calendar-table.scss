@@ -21,6 +21,9 @@
       border: 2px solid var(--calendar-border-color-inactive);
       background-color: var(--calendar-background-color-inactive);
     }
+    &--scroll-disabled {
+      overflow-y: hidden;
+    }
     &__number {
       &--inactive {
         color: var(--app-muted-text-color);
@@ -133,6 +136,10 @@
         overflow-y: auto;
         scrollbar-width: none;
 
+        &--scroll-disabled {
+          overflow-y: hidden;
+        }
+
         .scroll-indicator {
           position: absolute;
           display: flex;
@@ -158,6 +165,17 @@
             background-color: var(--calendar-export-text-color);
             color: var(--app-text-color);
             transform: translateY(5px) translateX(70px);
+          }
+
+          &--disabled {
+            cursor: not-allowed;
+
+            .scroll-indicator__button {
+              border-color: var(--calendar-border-color-inactive);
+              background-color: var(--calendar-background-color-inactive);
+              color: var(--app-muted-text-color);
+              opacity: 0.6;
+            }
           }
 
           &--top {
