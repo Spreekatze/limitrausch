@@ -126,8 +126,10 @@
 
     .calendar-event-list__wrapper {
       position: relative;
+      width: 100%;
 
       .calendar-event-list {
+        width: 100%;
         overflow-y: auto;
         scrollbar-width: none;
 
@@ -137,13 +139,26 @@
           justify-content: center;
           align-items: center;
           left: 0;
-          right: 0;
+          width: 100%;
           height: 28px;
           z-index: 2;
 
           cursor: pointer;
           user-select: none;
           pointer-events: auto;
+
+          &__button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            box-sizing: border-box;
+            border: 1px solid var(--calendar-border-color);
+            border-radius: 999px;
+            background-color: var(--calendar-export-text-color);
+            color: var(--app-text-color);
+            transform: translateY(5px) translateX(70px);
+          }
 
           &--top {
             top: 0;
@@ -155,6 +170,9 @@
                 transparent
               );
             }
+            &:hover .scroll-indicator__button {
+              border-color: var(--calendar-border-color-today);
+            }
           }
 
           &--bottom {
@@ -162,6 +180,9 @@
             background: linear-gradient(to top, var(--calendar-border-color), transparent);
             &:hover {
               background: linear-gradient(to top, var(--calendar-border-color-today), transparent);
+            }
+            &:hover .scroll-indicator__button {
+              border-color: var(--calendar-border-color-today);
             }
           }
         }

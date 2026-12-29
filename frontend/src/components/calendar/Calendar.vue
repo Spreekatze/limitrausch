@@ -70,14 +70,14 @@
                 class="scroll-indicator scroll-indicator--top"
                 @click="scrollEvents(day.toDateString(), 'up')"
               >
-                <q-icon name="keyboard_arrow_up" size="24px" />
+                <q-icon class="scroll-indicator__button" name="keyboard_arrow_up" size="24px" />
               </div>
               <div
                 v-if="scrollStates[day.toDateString()]?.down"
                 class="scroll-indicator scroll-indicator--bottom"
                 @click="scrollEvents(day.toDateString(), 'down')"
               >
-                <q-icon name="keyboard_arrow_down" size="24px" />
+                <q-icon class="scroll-indicator__button" name="keyboard_arrow_down" size="24px" />
               </div>
             </div>
           </div>

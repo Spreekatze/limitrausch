@@ -5,14 +5,14 @@
     </div>
     <div class="calendar-toolbar">
       <div class="calendar-toolbar__left">
-        <q-select
+        <q-btn-toggle
           v-model="calendarViewMonthly"
           :options="calendarOptions"
-          emit-value
-          map-options
-          outlined
-          dense
-          class="calendar-view-select"
+          no-caps
+          unelevated
+          color="grey-8"
+          text-color="grey-4"
+          toggle-text-color="white"
         />
         <!-- <CalendarEventFilter v-model="eventFilters" :events="events" /> -->
       </div>
