@@ -19,13 +19,14 @@
           class="calendar-day"
           :class="{
             'calendar-day--today': isToday(day),
-            'calendar-day--inactive': !isCurrentMonth(day),
+            'calendar-day--inactive': isInactiveDay(day),
+            'calendar-day--scroll-disabled': isInactiveDay(day),
           }"
         >
           <span
             class="calendar-day__number"
             :class="{
-              'calendar-day__number--inactive': !isCurrentMonth(day),
+              'calendar-day__number--inactive': isInactiveDay(day),
               'calendar-day__number--today': isToday(day),
             }"
           >
@@ -34,6 +35,7 @@
           <div class="calendar-event-list__wrapper">
             <div
               class="calendar-event-list"
+              :class="{ 'calendar-event-list--scroll-disabled': isInactiveDay(day) }"
               :ref="(el) => setScrollElement(day.toDateString(), el)"
               @scroll="updateScrollState(day.toDateString())"
               :style="{ maxHeight: eventListMaxHeight }"
@@ -45,7 +47,7 @@
                 :class="[
                   `calendar-event--${getEventColor(event)}`,
                   {
-                    'calendar-event--inactive': !isCurrentMonth(day),
+                    'calendar-event--inactive': isInactiveDay(day),
                     'calendar-event--today': isToday(day),
                   },
                 ]"
@@ -68,16 +70,20 @@
               <div
                 v-if="scrollStates[day.toDateString()]?.up"
                 class="scroll-indicator scroll-indicator--top"
-                @click="scrollEvents(day.toDateString(), 'up')"
+                :class="{ 'scroll-indicator--disabled': isInactiveDay(day) }"
+                :aria-disabled="isInactiveDay(day)"
+                @click="scrollEvents(day, 'up')"
               >
-                <q-icon name="keyboard_arrow_up" size="24px" />
+                <q-icon class="scroll-indicator__button" name="keyboard_arrow_up" size="24px" />
               </div>
               <div
                 v-if="scrollStates[day.toDateString()]?.down"
                 class="scroll-indicator scroll-indicator--bottom"
-                @click="scrollEvents(day.toDateString(), 'down')"
+                :class="{ 'scroll-indicator--disabled': isInactiveDay(day) }"
+                :aria-disabled="isInactiveDay(day)"
+                @click="scrollEvents(day, 'down')"
               >
-                <q-icon name="keyboard_arrow_down" size="24px" />
+                <q-icon class="scroll-indicator__button" name="keyboard_arrow_down" size="24px" />
               </div>
             </div>
           </div>
@@ -116,6 +122,7 @@ const props = defineProps<{
   eventsByDay: ReadonlyMap<string, Event[]>;
   viewMonthly: boolean;
   displayedWeeks: Date[][];
+  currentDate: Date;
 }>();
 const router = useRouter();
 const hoverCard = ref<HTMLElement | null>(null);
@@ -131,6 +138,10 @@ const scrollStates = reactive<Record<string, ScrollState>>({});
 const scrollElements = new Map<string, HTMLElement>();
 
 const eventListMaxHeight = computed(() => (props.viewMonthly === true ? '200px' : '500px'));
+
+function isInactiveDay(day: Date): boolean {
+  return props.viewMonthly && !isCurrentMonth(day, props.currentDate);
+}
 
 async function showEventInfo(mouseEvent: MouseEvent, event: Event) {
   hoveredEvent.value = event;
@@ -201,11 +212,13 @@ async function setScrollElement(key: string, el: ScrollElementTarget) {
   await nextTick(() => updateScrollState(key));
 }
 
-function scrollEvents(key: string, direction: 'up' | 'down') {
-  const el = scrollElements.get(key);
-  if (!el) {
+function scrollEvents(day: Date, direction: 'up' | 'down') {
+  if (isInactiveDay(day)) {
     return;
   }
+
+  const el = scrollElements.get(day.toDateString());
+  if (!el) return;
 
   el.scrollBy({
     top: el.clientHeight * 0.8 * (direction === 'down' ? 1 : -1),

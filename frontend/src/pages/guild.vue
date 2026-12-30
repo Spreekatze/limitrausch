@@ -7,7 +7,7 @@
         <GuildSelect
           v-model="guild"
           :guilds="
-            authStore.user?.manageableGuilds.filter((guild) => guild.isAdminOrOwner === true) ?? []
+            authStore.user?.userGuilds.filter((guild) => guild.isAdminOrOwner === true) ?? []
           "
           placeholder="Server auswählen"
         />

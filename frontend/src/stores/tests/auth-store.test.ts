@@ -18,7 +18,7 @@ const user = {
   id: 'user-1',
   username: 'Alice',
   avatar: 'avatar',
-  manageableGuilds: [],
+  userGuilds: [],
 };
 const beginDiscordLoginMock = vi.mocked(beginDiscordLogin);
 const getLoginStatusMock = vi.mocked(getLoginStatus);

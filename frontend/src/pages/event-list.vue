@@ -13,9 +13,8 @@
           :model-value="selectedGuild"
           @update:model-value="selectGuild"
           :guilds="
-            authStore.user?.manageableGuilds.filter(
-              (guild) => guild.hasEventManagingRights === true,
-            ) ?? []
+            authStore.user?.userGuilds.filter((guild) => guild.hasEventManagingRights === true) ??
+            []
           "
           placeholder="Server auswählen"
         />
@@ -142,7 +141,7 @@ const selectedGuild = computed<UserGuild | null>(() => {
   if (typeof serverId !== 'string') return null;
 
   return (
-    authStore.user?.manageableGuilds.find(
+    authStore.user?.userGuilds.find(
       (guild) => guild.id === serverId && guild.hasEventManagingRights,
     ) ?? null
   );
@@ -266,9 +265,9 @@ watch(
   { immediate: true },
 );
 
-// Watch for changes in the user's manageable guilds and ensure they still have access to the selected guild
+// Watch for changes in the user's guilds and ensure they still have access to the selected guild
 watch(
-  () => [route.query.serverId, authStore.user?.manageableGuilds] as const,
+  () => [route.query.serverId, authStore.user?.userGuilds] as const,
   ([serverId, guilds]) => {
     if (typeof serverId !== 'string') return;
     if (!guilds) return;

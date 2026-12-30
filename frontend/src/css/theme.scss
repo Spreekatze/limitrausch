@@ -13,6 +13,8 @@
   --app-header-hover: #ffffff20;
   --app-logo-color: #00daff;
 
+  --q-primary: #08683b;
+
   --calendar-border-color: var(--app-border-color);
   --calendar-border-color-inactive: #474e4a;
   --calendar-border-color-today: #00daff78;
@@ -31,6 +33,7 @@
   --calendar-event-text-color-archived: #7d8591;
   --calendar-event-text-color-inactive: #545a63;
   --calendar-list-time-color: #00d9ffb4;
+  --calendar-scroll-button: #0d0f0e;
 
   --calendar-export-gradient-start: #210020;
   --calendar-export-gradient-middle: #4e224e;
@@ -68,6 +71,8 @@ body.body--light {
   --app-header-text: #f6e4cb;
   --app-header-hover: #ffffff24;
 
+  --q-primary: #702470;
+
   --calendar-border-color: var(--app-border-color);
   --calendar-border-color-today: #70eaff;
   --calendar-border-color-inactive: #d3d3d3b2;
@@ -85,6 +90,7 @@ body.body--light {
   --calendar-event-text-color-archived: #7d8591;
   --calendar-event-text-color-inactive: #7d8591;
   --calendar-list-time-color: #17b7d3;
+  --calendar-scroll-button: #a593a5;
 }
 
 body {

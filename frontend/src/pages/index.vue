@@ -1,13 +1,13 @@
 <template>
   <div class="home">
     <div>
-      <h1>Hier entsteht bald eine Webseite!</h1>
+      <h2>Hier entsteht bald eine Webseite!</h2>
     </div>
     <div>
       <p>
         In der Zwischenzeit schau doch mal auf unserem
-        <q-btn label="> Eventkalender <" flat color="primary" to="/events" />, was demnächst so los
-        ist!
+        <q-btn label="> Eventkalender <" flat color="primary" to="/calendar" />, was demnächst so
+        los ist!
       </p>
     </div>
     <div>
@@ -30,24 +30,18 @@
       </q-card-section>
       <q-card-section>
         <p>
-          Mit dieser Webseite möchte ich in erster Linie einen angenehmen Überblick zu Events auf
-          deutschen FFXIV-Community-Discords schaffen. Idealerweise auch mit möglicher Anmeldung zu
-          den Events direkt via dieser Webseite und vielleicht auch mit der Option eigene
-          Static-Events hier mit in die persönliche Übersicht zu werfen. <br />
+          Hattet ihr schon einmal das Problem, dass ihr nicht wusstet, wann und wo ein Event
+          stattfindet? Verpatzt, dass da ein Event sich mit einem anderen überschneidet? <br />
+          Mit dieser Webseite möchte ich in unter anderem einen angenehmen Überblick zu Events auf
+          deutschen FFXIV-Community-Discords schaffen. <br />
         </p>
         <p>
-          Und damit die Webseite gleich noch einen richtigen Nutzen darüber hinaus hat, möchte ich
-          das auch koppeln mit diversen Guides zu Inhalten, Jobs, FunFacts, Einstellungs-Kram ...
-          Oh, und wie wäre es mit einer Ansicht um zu schauen, welcher Job welche Gear-Sets gerade
-          als BiS und Ultimate-Bis hat. Damit man nicht immer auf Balance danach kramen muss ... Und
-          wie wärs mal mit deutschen Mitigation-Plänen? <br />
-          Ja ja, Wahnvorstellungen. xD Aber Träume braucht der Mensch. :3 <br />
-        </p>
-        <p>
-          Ich wäre für jegliches Feedback dankbar. Was ihr euch an Inhalt wünscht, wo ihr sagt
-          "Webseite XY hat das zwar, aber ist schwer zu lesen" oder falls euch irgendwo Fehler
-          auffallen. <br />Über jegliche Art Unterstützung (zB in Form eines Tees) wäre ich sehr
-          dankbar.<br />Lasst mir doch gerne eine DM auf Discord (#spreekatze) da!
+          Darüber hinaus stehen in Planung schriftliche Aufbereitungen von Guides und
+          Hilfestellungen bei Gear-Sammlungen. Ich wäre für jegliches Feedback dankbar. Was ihr euch
+          an Inhalt wünscht, wo ihr sagt "Webseite XY hat das zwar, aber ist schwer zu lesen" oder
+          falls euch irgendwo Fehler auffallen.<br />
+          Über jegliche Art Unterstützung (zB in Form eines Tees) wäre ich sehr dankbar.<br />
+          Lasst mir doch gerne eine DM auf Discord (#spreekatze) da!
         </p>
       </q-card-section>
     </q-card>

@@ -122,7 +122,7 @@ router.get("/discord/callback", async (request, response, next) => {
   const botGuilds = await getGuilds();
   const botGuildIds = new Set(botGuilds.map((guild) => guild.id));
 
-  const manageableGuilds = await Promise.all(
+  const userGuilds = await Promise.all(
     discordUserGuildsResult.data.map((guild) =>
       mapGuildDataToUserGuild(discordOAuthUser.id, guild, botGuildIds),
     ),
@@ -141,7 +141,7 @@ router.get("/discord/callback", async (request, response, next) => {
     username: discordOAuthUser.global_name,
     avatar: discordOAuthUser.avatar,
     isAdmin,
-    manageableGuilds,
+    userGuilds,
   });
 
   const frontendUrl = process.env.FRONTEND_URL;

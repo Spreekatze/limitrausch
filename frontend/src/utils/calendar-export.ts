@@ -180,7 +180,7 @@ function getStyle(name: string): string {
 function getEventColor(event: Event): string {
   if (event.endTime < Date.now() / 1000) return 'archived';
   if (event.eventDifficulty) {
-    return String(event.eventDifficulty);
+    return 'difficulty-' + String(event.eventDifficulty);
   }
   if (event.discordGuild?.textChannelId === '1408186147896819822')
     return 'difficulty-' + String(EVENT_DIFFICULTY.EASY);
@@ -194,7 +194,14 @@ function getEventColor(event: Event): string {
 export async function downloadWeeklyCalendarAsImage(
   weekDays: Date[],
   eventsByDay: ReadonlyMap<string, Event[]>,
+  guildName: string,
 ): Promise<void> {
+  const filenameGuildName = guildName
+    .trim()
+    .replace(/[\s<>:"/\\|?*]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const guildFilenamePrefix = filenameGuildName ? `${filenameGuildName}-` : '';
+
   const imageWidth = 1680;
   const scale = 2;
   const padding = 56; //padding around the entire image
@@ -425,7 +432,7 @@ export async function downloadWeeklyCalendarAsImage(
     String(firstDay.getDate()).padStart(2, '0'),
   ].join('-');
   const link = document.createElement('a');
-  link.download = `aetheris-week-${firstDatePart}.png`;
+  link.download = `${guildFilenamePrefix}week-${firstDatePart}.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
 }

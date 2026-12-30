@@ -1,8 +1,8 @@
 // app global css
 @use './theme';
-@use './calendar-table.scss';
-@use './calendar-list.scss';
-@use './calendar-hover-card.scss';
+@use './calendar/calendar-table.scss';
+@use './calendar/calendar-list.scss';
+@use './calendar/calendar-hover-card.scss';
 @use './footer.scss';
 @use './event.scss';
 @use './guild.scss';

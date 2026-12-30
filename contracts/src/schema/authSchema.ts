@@ -30,7 +30,7 @@ export const authUserSchema = z.object({
   username: z.string(),
   avatar: z.string(),
   preferences: userPreferenceSchema.optional(),
-  manageableGuilds: z.array(userGuildSchema),
+  userGuilds: z.array(userGuildSchema),
 });
 export type AuthUser = z.infer<typeof authUserSchema>;
 

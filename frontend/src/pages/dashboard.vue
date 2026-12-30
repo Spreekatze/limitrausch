@@ -59,11 +59,11 @@ import { computed } from 'vue';
 
 const authStore = useAuthStore();
 const hasAdminRightsSomewhere = computed(
-  () => authStore.user?.manageableGuilds.some((guild) => guild.isAdminOrOwner) ?? false,
+  () => authStore.user?.userGuilds.some((guild) => guild.isAdminOrOwner) ?? false,
 );
 
 const hasEventManagingRightsSomewhere = computed(
-  () => authStore.user?.manageableGuilds.some((guild) => guild.hasEventManagingRights) ?? false,
+  () => authStore.user?.userGuilds.some((guild) => guild.hasEventManagingRights) ?? false,
 );
 
 const notify = useNotify();

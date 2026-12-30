@@ -63,7 +63,7 @@ router.post(
       ...result.data,
     };
 
-    const guild = request.session.authUser?.manageableGuilds.find(
+    const guild = request.session.authUser?.userGuilds.find(
       (item) => item.id === event.discordGuild?.id,
     );
 

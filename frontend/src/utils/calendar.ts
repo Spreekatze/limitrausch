@@ -26,9 +26,10 @@ export function formatEventTitle(title: string): string[] {
   return title.split('-').map((part) => part.trim());
 }
 
-export function isCurrentMonth(day: Date): boolean {
-  const now = new Date();
-  return day.getFullYear() === now.getFullYear() && day.getMonth() === now.getMonth();
+export function isCurrentMonth(day: Date, referenceDate: Date = new Date()): boolean {
+  return (
+    day.getFullYear() === referenceDate.getFullYear() && day.getMonth() === referenceDate.getMonth()
+  );
 }
 
 export function isToday(day: Date): boolean {
