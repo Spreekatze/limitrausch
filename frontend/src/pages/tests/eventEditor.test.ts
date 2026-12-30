@@ -87,6 +87,24 @@ function controlStub(name: string) {
 
 const InputStub = controlStub('QInput');
 const SelectStub = controlStub('QSelect');
+const ToggleStub = defineComponent({
+  name: 'QToggle',
+  props: { modelValue: Boolean, label: String },
+  emits: ['update:modelValue'],
+  setup(props, { slots }) {
+    return () =>
+      h(
+        'button',
+        {
+          type: 'button',
+          'data-label': props.label,
+          'aria-pressed': String(props.modelValue),
+          onClick: () => {},
+        },
+        slots.default?.(),
+      );
+  },
+});
 const DateStub = defineComponent({
   name: 'QDate',
   props: { modelValue: String },
@@ -113,6 +131,7 @@ const stubs = {
   QForm: FormStub,
   QSelect: SelectStub,
   QInput: InputStub,
+  QToggle: ToggleStub,
   QDate: DateStub,
   QPopupProxy: PopupStub,
 };
@@ -237,12 +256,13 @@ describe('EventEditor', () => {
     const wrapper = mountEditor();
 
     fillCreationForm(wrapper);
+    wrapper.findComponent(ToggleStub).vm.$emit('update:modelValue', true);
 
     wrapper.findComponent(FormStub).vm.$emit('submit');
     await flushPromises();
 
     expect(createEventOnGuild).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ title: 'Savage prog' }),
+      expect.objectContaining({ title: 'Savage prog', isPublic: true }),
       'guild-1',
     );
     expect(mocks.router.push).toHaveBeenCalledExactlyOnceWith({

@@ -17,6 +17,10 @@ import raidhelperRoutes from "./raidhelper.js";
 import { searchGuildMembers } from "../discordBot/guildService.js";
 import { getDiscordGuildManagerRoles } from "../store/guildStore.js";
 import { guildMemberSearchQuerySchema } from "../types/eventSchema.js";
+import {
+  getViewableEvent,
+  getViewableEvents,
+} from "../services/eventVisibilityService.js";
 
 const router = express.Router();
 
@@ -34,7 +38,17 @@ router.get("/:eventId", async (request, response, next) => {
     return next(new HttpError(404, "Event not found"));
   }
 
-  response.json(event);
+  const visibleEvent = await getViewableEvent(request, event);
+  if (!visibleEvent) {
+    return next(
+      new HttpError(
+        403,
+        "User is not authorized to view this private event.",
+      ),
+    );
+  }
+
+  response.json(visibleEvent);
 });
 
 // Get all events by guild (optional)
@@ -44,7 +58,7 @@ router.get("/", async (request, response) => {
     : undefined;
 
   const events = await getEvents(guildId);
-  response.json({ postedEvents: events });
+  response.json({ postedEvents: await getViewableEvents(request, events) });
 });
 
 // Create an event

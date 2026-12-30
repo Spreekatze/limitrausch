@@ -76,19 +76,28 @@
       </q-card-section>
     </q-card>
     <q-card v-if="!loading && !event">
-      <p>Etwas lief schief. :/</p>
+      <p v-if="permissionDenied">
+        Du hast keine Berechtigung, dieses Event anzusehen.
+      </p>
+      <p v-else>Etwas lief schief. :/</p>
     </q-card>
   </div>
 </template>
 
 <script setup lang="ts">
 import { getEventById } from '@/api/events';
+import { ApiError } from '@/api/apiError';
 import { useNotify } from '@/composable/useNotify';
 import { getUserErrorMessage } from '@/utils/error-messages';
 import { getJobIcon } from '@/constants/job-icons';
 import { formatEventDay, formatEventTime, getEventTitle } from '@/utils/calendar';
 import { getGuildIconUrl } from '@/utils/discordGuild';
-import { EVENT_TYPE, type Event, STATUS_TYPE } from '@limitrausch/contracts';
+import {
+  API_ERROR_CODES,
+  EVENT_TYPE,
+  STATUS_TYPE,
+  type Event,
+} from '@limitrausch/contracts';
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -99,6 +108,7 @@ const notify = useNotify();
 const { t } = useI18n();
 
 const loading = ref<boolean>(false);
+const permissionDenied = ref(false);
 
 const event = ref<Event | null>(null);
 type SignUpStatus = NonNullable<NonNullable<Event['signUps']>[number]['status']> | 'Registered';
@@ -137,11 +147,16 @@ function goBack() {
 
 onMounted(async () => {
   loading.value = true;
+  permissionDenied.value = false;
   try {
     event.value = await getEventById(String(route.query.id));
-    loading.value = false;
   } catch (error) {
+    permissionDenied.value =
+      error instanceof ApiError &&
+      error.code === API_ERROR_CODES.INSUFFICIENT_PERMISSIONS;
     notify.error(getUserErrorMessage(error));
+  } finally {
+    loading.value = false;
   }
 });
 </script>

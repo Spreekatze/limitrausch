@@ -66,6 +66,21 @@
 
           <template #body-cell-actions="props">
             <q-td :props="props" class="text-right">
+              <q-toggle
+                :model-value="props.row.isPublic"
+                :disable="updatingPublicEventId === props.row.id"
+                :loading="updatingPublicEventId === props.row.id"
+                color="primary"
+                checked-icon="visibility"
+                unchecked-icon="visibility_off"
+                @update:model-value="togglePublic(props.row, $event)"
+                @click.stop
+              >
+                <q-tooltip>
+                  {{ props.row.isPublic ? 'Öffentlich sichtbar' : 'Nur für Berechtigte sichtbar' }}
+                </q-tooltip>
+              </q-toggle>
+
               <q-btn
                 flat
                 round
@@ -124,7 +139,7 @@ import { computed, ref, watch } from 'vue';
 import GuildSelect from '@/components/GuildSelect.vue';
 import { useAuthStore } from '@/stores/auth-store';
 import { useNotify } from '@/composable/useNotify';
-import { deleteEventById, getEvents } from '@/api/events';
+import { deleteEventById, getEvents, updateEventById } from '@/api/events';
 import { useRoute, useRouter } from 'vue-router';
 import { formatEventDay, formatEventTime } from '@/utils/calendar';
 import { getUserErrorMessage } from '@/utils/error-messages';
@@ -150,6 +165,7 @@ let activeController: AbortController | null = null;
 
 const eventsByGuild = ref<Event[]>([]);
 const deletingEventId = ref<number | null>(null);
+const updatingPublicEventId = ref<number | null>(null);
 const eventFilter = ref<string>('');
 
 const loading = ref<boolean>(false);
@@ -193,7 +209,7 @@ const columns = [
     label: '',
     field: 'id',
     align: 'right' as const,
-    headerStyle: 'width: 100px',
+    headerStyle: 'width: 220px',
   },
 ];
 
@@ -306,6 +322,24 @@ function openEvent(_event: globalThis.Event, event: Event) {
 
 function editEvent(id: number) {
   void router.push({ path: '/event/bearbeiten', query: { eventId: String(id) } });
+}
+
+async function togglePublic(event: Event, isPublic: boolean) {
+  if (event.isPublic === isPublic) return;
+
+  updatingPublicEventId.value = event.id;
+  try {
+    const updatedEvent = await updateEventById(event.id, { isPublic });
+    const index = eventsByGuild.value.findIndex((item) => item.id === event.id);
+    if (index >= 0) {
+      eventsByGuild.value[index] = updatedEvent;
+    }
+    notify.success(isPublic ? 'Event ist jetzt öffentlich.' : 'Event ist jetzt privat.');
+  } catch (error: unknown) {
+    notify.error(getUserErrorMessage(error));
+  } finally {
+    updatingPublicEventId.value = null;
+  }
 }
 
 function confirmDelete(event: Event) {
