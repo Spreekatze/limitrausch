@@ -16,7 +16,10 @@ const styleValues: Record<string, string> = {
   '--calendar-export-surface': '#999999',
   '--calendar-export-text': '#aaaaaa',
   '--calendar-export-text-muted': '#bbbbbb',
-  '--calendar-export-1': '#cccccc',
+  '--calendar-export-difficulty-1': '#cccccc',
+  '--calendar-export-difficulty-2': '#dddddd',
+  '--calendar-export-difficulty-3': '#eeeeee',
+  '--calendar-export-difficulty-4': '#ffffff',
 };
 
 const exportNow = new Date(2026, 10, 2, 12);
