@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { EVENT_TYPE, type Event } from '@limitrausch/contracts';
 import CalendarHover from '../CalendarHover.vue';
-import Calendar from '../Calendar.vue';
+import CalendarGrid from '../CalendarGrid.vue';
 
 const routerMock = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock('vue-router', () => ({
@@ -29,16 +29,16 @@ const global = {
   renderStubDefaultSlot: true,
 };
 
-function mountCalendar(viewMonthly = true) {
-  return mount(Calendar, {
+function mountCalendarGrid(viewMonthly = true) {
+  return mount(CalendarGrid, {
     props: { eventsByDay, displayedWeeks, viewMonthly, currentDate: day },
     global,
   });
 }
 
-describe('Calendar', () => {
+describe('CalendarGrid', () => {
   it('renders the event in its day and uses the monthly event-list height', () => {
-    const wrapper = mountCalendar();
+    const wrapper = mountCalendarGrid();
 
     expect(wrapper.find('.calendar-table').classes()).not.toContain('calendar-table--weekly');
     expect(wrapper.findAll('.calendar-day')).toHaveLength(1);
@@ -47,7 +47,7 @@ describe('Calendar', () => {
   });
 
   it('uses the weekly class and event-list height for the weekly view', () => {
-    const wrapper = mountCalendar(false);
+    const wrapper = mountCalendarGrid(false);
 
     expect(wrapper.find('.calendar-table').classes()).toContain('calendar-table--weekly');
     expect(wrapper.find('.calendar-event-list').attributes('style')).toContain('max-height: 500px');
@@ -57,7 +57,7 @@ describe('Calendar', () => {
     const week = Array.from({ length: 7 }, (_, index) => new Date(2026, 9, 26 + index, 12));
     const outsideMonthDay = new Date(2026, 9, 31, 12);
     const currentDate = new Date(2026, 10, 1, 12);
-    const wrapper = mount(Calendar, {
+    const wrapper = mount(CalendarGrid, {
       props: {
         eventsByDay: new Map([[outsideMonthDay.toDateString(), [event]]]),
         displayedWeeks: [week],
@@ -100,7 +100,7 @@ describe('Calendar', () => {
 
   it('disables scroll controls for days outside the displayed month', async () => {
     const outsideDay = new Date(2026, 9, 31, 12);
-    const wrapper = mount(Calendar, {
+    const wrapper = mount(CalendarGrid, {
       props: {
         eventsByDay: new Map(),
         displayedWeeks: [[outsideDay]],
@@ -129,7 +129,7 @@ describe('Calendar', () => {
 
   it('shows the selected event in the hover component and navigates to it on click', async () => {
     routerMock.push.mockReset();
-    const wrapper = mountCalendar();
+    const wrapper = mountCalendarGrid();
 
     await wrapper.find('.calendar-event').trigger('mouseenter', {
       clientX: 100,
@@ -152,7 +152,7 @@ describe('Calendar', () => {
   });
 
   it('updates and uses the event-list scroll indicators', async () => {
-    const wrapper = mountCalendar();
+    const wrapper = mountCalendarGrid();
     const eventList = wrapper.find('.calendar-event-list').element as HTMLElement;
     Object.defineProperties(eventList, {
       scrollTop: { configurable: true, writable: true, value: 0 },

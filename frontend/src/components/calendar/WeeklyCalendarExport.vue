@@ -2,7 +2,7 @@
   <q-btn color="primary" icon="download" :loading="isExporting" @click="openDialog">
     <q-tooltip>Wochenbild exportieren</q-tooltip>
   </q-btn>
-  <q-dialog v-model="showDialog" persistent>
+  <q-dialog v-model="showDialog">
     <q-card style="min-width: 320px">
       <q-card-section class="text-h6">Wochenbild exportieren</q-card-section>
       <q-card-section v-if="guilds.length > 1">
@@ -18,7 +18,8 @@
         />
       </q-card-section>
       <q-card-section v-if="selectedGuild">
-        Möchtest du das Wochenbild für {{ selectedGuild.name }} exportieren?
+        Möchtest du das Wochenbild für
+        <i class="export-guild">{{ selectedGuild.name }}</i> exportieren?
       </q-card-section>
       <q-card-actions align="right">
         <q-btn flat label="Abbrechen" :disable="isExporting" v-close-popup />
@@ -90,3 +91,10 @@ async function downloadWeekAsImage(): Promise<void> {
   }
 }
 </script>
+
+<style lang="scss" scoped>
+.export-guild {
+  font-weight: bold;
+  color: var(--q-primary);
+}
+</style>

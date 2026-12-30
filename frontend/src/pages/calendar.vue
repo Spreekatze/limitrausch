@@ -99,7 +99,7 @@
       :events-by-day="eventsByDay"
       :displayed-weeks="displayedWeeks"
     />
-    <Calendar
+    <CalendarGrid
       v-else
       :events-by-day="eventsByDay"
       :displayed-weeks="displayedWeeks"
@@ -114,7 +114,7 @@ import { computed, onMounted, ref } from 'vue';
 import { getEvents, type Event } from '../api/events';
 import { getMonthlyCalendarStartDate } from '../utils/calendar';
 import { type UserGuild } from '@limitrausch/contracts';
-import Calendar from '@/components/calendar/Calendar.vue';
+import CalendarGrid from '@/components/calendar/CalendarGrid.vue';
 import WeeklyCalendarExport from '@/components/calendar/WeeklyCalendarExport.vue';
 // import CalendarEventFilter from '@/components/calendar/CalendarEventFilter.vue';
 import { useAuthStore } from '@/stores/auth-store';
