@@ -27,11 +27,27 @@ export function getCalendarEventGuildOptions(events: readonly Event[]): Calendar
     .sort((first, second) => first.name.localeCompare(second.name));
 }
 
-export function filterCalendarEvents(
+export function filterCalendarEventsByUserFilter(
   events: readonly Event[],
   filters: CalendarEventFilters,
 ): Event[] {
   return events.filter((event) => matchesCalendarEventFilters(event, filters));
+}
+
+export function filterCalendarEventsByGuild(
+  eventsByDay: ReadonlyMap<string, readonly Event[]>,
+  guildId: string,
+): Map<string, Event[]> {
+  const filteredEventsByDay = new Map<string, Event[]>();
+
+  for (const [day, dayEvents] of eventsByDay) {
+    const guildEvents = dayEvents.filter((event) => event.discordGuild?.id === guildId);
+    if (guildEvents.length > 0) {
+      filteredEventsByDay.set(day, guildEvents);
+    }
+  }
+
+  return filteredEventsByDay;
 }
 
 function matchesCalendarEventFilters(event: Event, filters: CalendarEventFilters): boolean {

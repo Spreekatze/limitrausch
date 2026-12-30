@@ -2,7 +2,8 @@ import { EVENT_TYPE, type Event } from '@limitrausch/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   createCalendarEventFilters,
-  filterCalendarEvents,
+  filterCalendarEventsByUserFilter,
+  filterCalendarEventsByGuild,
   getCalendarEventGuildOptions,
 } from '../calendar-event-filter';
 
@@ -52,21 +53,40 @@ const events: Event[] = [
 
 describe('calendar event filters', () => {
   it('keeps all events when no criteria are selected', () => {
-    expect(filterCalendarEvents(events, createCalendarEventFilters())).toEqual(events);
+    expect(filterCalendarEventsByUserFilter(events, createCalendarEventFilters())).toEqual(events);
   });
 
   it('keeps every event from one selected guild and excludes other and unassigned events', () => {
-    const filteredEvents = filterCalendarEvents(events, { guildIds: ['guild-a'] });
+    const filteredEvents = filterCalendarEventsByUserFilter(events, { guildIds: ['guild-a'] });
 
     expect(filteredEvents.map((event) => event.id)).toEqual([1, 4]);
   });
 
   it('combines multiple selected guilds while preserving the original event order', () => {
-    const filteredEvents = filterCalendarEvents(events, {
+    const filteredEvents = filterCalendarEventsByUserFilter(events, {
       guildIds: ['guild-c', 'guild-b'],
     });
 
     expect(filteredEvents.map((event) => event.id)).toEqual([2, 5, 6]);
+  });
+
+  it('filters each export day to only the selected guild and omits empty days', () => {
+    const eventsByDay = new Map<string, Event[]>([
+      ['Monday', [events[0]!, events[1]!, events[2]!, events[3]!]],
+      ['Tuesday', [events[4]!, events[5]!]],
+      ['Wednesday', []],
+    ]);
+
+    expect(filterCalendarEventsByGuild(eventsByDay, 'guild-a')).toEqual(
+      new Map([['Monday', [events[0]!, events[3]!]]]),
+    );
+    expect(filterCalendarEventsByGuild(eventsByDay, 'guild-b')).toEqual(
+      new Map([
+        ['Monday', [events[1]!]],
+        ['Tuesday', [events[5]!]],
+      ]),
+    );
+    expect(filterCalendarEventsByGuild(eventsByDay, 'guild-not-present')).toEqual(new Map());
   });
 
   it('builds sorted, unique guild options with an id fallback for missing names', () => {

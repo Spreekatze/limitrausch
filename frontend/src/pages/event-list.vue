@@ -13,9 +13,8 @@
           :model-value="selectedGuild"
           @update:model-value="selectGuild"
           :guilds="
-            authStore.user?.userGuilds.filter(
-              (guild) => guild.hasEventManagingRights === true,
-            ) ?? []
+            authStore.user?.userGuilds.filter((guild) => guild.hasEventManagingRights === true) ??
+            []
           "
           placeholder="Server auswählen"
         />

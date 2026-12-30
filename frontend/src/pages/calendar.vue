@@ -36,11 +36,13 @@
         <q-btn outline dense color="primary" label="Heute" @click="goToToday" />
       </div>
 
-      <div v-if="hasRightsOnAetherisGuild" class="calendar-toolbar__actions">
+      <div v-if="eventManagingGuilds.length > 0" class="calendar-toolbar__actions">
         <div class="weekly-export-controls">
-          <q-btn color="primary" icon="download" :loading="isExporting" @click="downloadWeekAsImage"
-            ><q-tooltip>Wochenbild exportieren</q-tooltip>
-          </q-btn>
+          <WeeklyCalendarExport
+            :guilds="eventManagingGuilds"
+            :week-days="selectedCalendarWeek"
+            :events-by-day="eventsByDay"
+          />
           <q-btn color="primary" icon="add" icon-right="arrow_drop_down" label="Event erstellen">
             <q-menu
               anchor="bottom right"
@@ -72,9 +74,9 @@
                 </div>
 
                 <q-item
+                  v-if="botInviteUrl"
                   clickable
                   v-close-popup
-                  tag="a"
                   :href="botInviteUrl"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -82,7 +84,6 @@
                   <q-item-section avatar>
                     <q-icon name="add" color="primary" />
                   </q-item-section>
-
                   <q-item-section class="text-primary">
                     Bot zu einem Server hinzufügen
                   </q-item-section>
@@ -114,19 +115,18 @@ import { getEvents, type Event } from '../api/events';
 import { getMonthlyCalendarStartDate } from '../utils/calendar';
 import { type UserGuild } from '@limitrausch/contracts';
 import Calendar from '@/components/calendar/Calendar.vue';
+import WeeklyCalendarExport from '@/components/calendar/WeeklyCalendarExport.vue';
 // import CalendarEventFilter from '@/components/calendar/CalendarEventFilter.vue';
 import { useAuthStore } from '@/stores/auth-store';
-import { downloadWeeklyCalendarAsImage } from '../utils/calendar-export';
 import ListCalendar from '@/components/calendar/ListCalendar.vue';
 import { useRouter } from 'vue-router';
 import { useNotify } from '@/composable/useNotify';
 import { getUserErrorMessage } from '@/utils/error-messages';
 import {
   createCalendarEventFilters,
-  filterCalendarEvents,
+  filterCalendarEventsByUserFilter,
   type CalendarEventFilters,
 } from '@/utils/calendar-event-filter';
-import { hasRightsOnSpecifiedGuild } from '@/utils/auth-rights';
 import { getGuildIconUrl } from '@/utils/discordGuild';
 
 definePage({
@@ -137,11 +137,8 @@ definePage({
 const authStore = useAuthStore();
 const notify = useNotify();
 const router = useRouter();
-const isExporting = ref(false);
-const botInviteUrl = import.meta.env.DISCORD_BOT_INVITE_URL;
+const botInviteUrl = import.meta.env.VITE_DISCORD_BOT_INVITE_URL;
 
-// TODO: Replace with a more generic solution for allowing this button to be seen
-const hasRightsOnAetherisGuild = hasRightsOnSpecifiedGuild('1408172814879559721');
 const eventManagingGuilds = computed(
   () => authStore.user?.userGuilds.filter((item) => item.hasEventManagingRights) ?? [],
 );
@@ -157,7 +154,7 @@ const eventFilters = ref<CalendarEventFilters>(createCalendarEventFilters());
 const eventsByDay = computed(() => {
   const groupedEvents = new Map<string, Event[]>();
 
-  for (const event of filterCalendarEvents(events.value, eventFilters.value)) {
+  for (const event of filterCalendarEventsByUserFilter(events.value, eventFilters.value)) {
     const key = new Date(event.startTime * 1000).toDateString();
     const dayEvents = groupedEvents.get(key) ?? [];
     dayEvents.push(event);
@@ -174,6 +171,12 @@ const displayedMonth = computed(() =>
   currentDate.value.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }),
 );
 const monthlyWeeksDateArray = computed(() => generateMonthlyWeekArray(currentDate.value));
+const selectedCalendarWeek = computed(
+  () =>
+    monthlyWeeksDateArray.value.find((week) =>
+      week.some((day) => day.toDateString() === currentDate.value.toDateString()),
+    ) ?? [],
+);
 const displayedWeeks = computed(() => generateDisplayedWeekDates());
 
 onMounted(() => {
@@ -185,29 +188,6 @@ onMounted(() => {
       notify.error(getUserErrorMessage(error));
     });
 });
-
-async function downloadWeekAsImage(): Promise<void> {
-  if (isExporting.value) {
-    return;
-  }
-
-  isExporting.value = true;
-
-  try {
-    const week = monthlyWeeksDateArray.value.filter((week) =>
-      week.some((day) => day.toDateString() === currentDate.value.toDateString()),
-    );
-    const selectedWeek = week[0];
-    if (!selectedWeek) {
-      throw new Error('Die ausgewählte Kalenderwoche konnte nicht gefunden werden.');
-    }
-    await downloadWeeklyCalendarAsImage(selectedWeek, eventsByDay.value);
-  } catch (error) {
-    notify.error(error instanceof Error ? error.message : String(error));
-  } finally {
-    isExporting.value = false;
-  }
-}
 
 function navigateCalendar(direction: -1 | 1): void {
   const date = new Date(currentDate.value);

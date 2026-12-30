@@ -24,6 +24,7 @@ const styleValues: Record<string, string> = {
 
 const exportNow = new Date(2026, 10, 2, 12);
 const weekDays = Array.from({ length: 7 }, (_, index) => new Date(2026, 10, 2 + index));
+const guildName = 'Aetheris Community';
 
 const originalFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
 const originalStyleValues = new Map(
@@ -141,7 +142,7 @@ describe('downloadWeeklyCalendarAsImage', () => {
   });
 
   it('exports seven consecutive days with the correct week period', async () => {
-    await downloadWeeklyCalendarAsImage(weekDays, new Map());
+    await downloadWeeklyCalendarAsImage(weekDays, new Map(), guildName);
     const weekdays = [
       'Montag',
       'Dienstag',
@@ -168,7 +169,24 @@ describe('downloadWeeklyCalendarAsImage', () => {
 
     expect(clickedDownloads).toEqual([
       {
-        download: 'aetheris-week-2026-11-02.png',
+        download: 'Aetheris-Community-week-2026-11-02.png',
+        href: 'data:image/png;base64,calendar',
+      },
+    ]);
+  });
+
+  it('replaces unsafe characters and repeated whitespace in the server filename', async () => {
+    await downloadWeeklyCalendarAsImage(weekDays, new Map(), '  Aetheris / Community  ');
+
+    expect(clickedDownloads[0]?.download).toBe('Aetheris-Community-week-2026-11-02.png');
+  });
+
+  it('omits a server name that cannot produce a filename', async () => {
+    await downloadWeeklyCalendarAsImage(weekDays, new Map(), ' / ? ');
+
+    expect(clickedDownloads).toEqual([
+      {
+        download: 'week-2026-11-02.png',
         href: 'data:image/png;base64,calendar',
       },
     ]);
@@ -179,6 +197,7 @@ describe('downloadWeeklyCalendarAsImage', () => {
     await downloadWeeklyCalendarAsImage(
       weekDays,
       new Map([[weekDays[0]!.toDateString(), [multiWordEvent]]]),
+      guildName,
     );
 
     expect(requestedContexts).toEqual([measuringContext, context]);
@@ -223,6 +242,7 @@ describe('downloadWeeklyCalendarAsImage', () => {
         [weekDays[0]!.toDateString(), [event, secondEvent]],
         [weekDays[2]!.toDateString(), [thirdEvent]],
       ]),
+      guildName,
     );
 
     const relevantTexts = fillText.mock.calls
@@ -300,6 +320,7 @@ describe('downloadWeeklyCalendarAsImage', () => {
     await downloadWeeklyCalendarAsImage(
       weekDays,
       new Map([[weekDays[0]!.toDateString(), [longTitleEvent]]]),
+      guildName,
     );
 
     const renderedLines = fillText.mock.calls
@@ -310,7 +331,7 @@ describe('downloadWeeklyCalendarAsImage', () => {
   });
 
   it('rejects an empty week instead of generating an invalid filename', async () => {
-    await expect(downloadWeeklyCalendarAsImage([], new Map())).rejects.toThrow(
+    await expect(downloadWeeklyCalendarAsImage([], new Map(), guildName)).rejects.toThrow(
       'Die aktuelle Woche konnte nicht ermittelt werden.',
     );
     expect(clickedDownloads).toHaveLength(0);
@@ -329,7 +350,7 @@ describe('downloadWeeklyCalendarAsImage', () => {
 
     getContextMock.mockReturnValueOnce(null);
 
-    await expect(downloadWeeklyCalendarAsImage(weekDays, new Map())).rejects.toThrow(
+    await expect(downloadWeeklyCalendarAsImage(weekDays, new Map(), guildName)).rejects.toThrow(
       'Canvas ist in diesem Browser nicht verfügbar.',
     );
 
@@ -341,7 +362,7 @@ describe('downloadWeeklyCalendarAsImage', () => {
   it('rejects export when a required CSS variable is missing', async () => {
     document.documentElement.style.removeProperty('--calendar-export-gradient-middle');
 
-    await expect(downloadWeeklyCalendarAsImage(weekDays, new Map())).rejects.toThrow(
+    await expect(downloadWeeklyCalendarAsImage(weekDays, new Map(), guildName)).rejects.toThrow(
       'Theme-Farbe --calendar-export-gradient-middle ist nicht definiert.',
     );
 
@@ -360,7 +381,7 @@ describe('downloadWeeklyCalendarAsImage', () => {
       },
     );
 
-    await expect(downloadWeeklyCalendarAsImage(weekDays, new Map())).rejects.toThrow(
+    await expect(downloadWeeklyCalendarAsImage(weekDays, new Map(), guildName)).rejects.toThrow(
       'Image decode failed',
     );
 
