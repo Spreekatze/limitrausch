@@ -1,123 +1,171 @@
 # Limitrausch
 
-Limitrausch is a community project for **Final Fantasy XIV**, combining event management with plans for gaming guides and other community features.
+[![CI](https://github.com/Spreekatze/limitrausch/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Spreekatze/limitrausch/actions/workflows/ci.yml)
 
-The project is organized as an npm workspace monorepo:
+Limitrausch is a web platform for the German-speaking **Final Fantasy XIV** community. It brings events from different Discord communities together in a shared calendar, making it easier for players to discover activities without having to browse individual servers and channels.
 
-- `frontend/` — Vue 3 application built with Quasar
-- `backend/` — Express API written in TypeScript
-- `contracts/` — Shared TypeScript schemas and API contracts
+The long-term goal is to support cross-community event discovery and organization while allowing each community to manage its own events, and to provide written guides and resources for players.
 
-## Prerequisites
+**Website:** [limitrausch.de](https://limitrausch.de)
 
-- Node.js and npm
-- Docker and Docker Compose
-- Git
+> [!IMPORTANT]
+> Limitrausch is under active development. Event visibility restrictions are not enforced yet. Use a test database and non-sensitive event data when running a development instance.
+
+## Features
+
+- Centralized event calendar with monthly and weekly views and a responsive list view
+- Event details, including descriptions, schedules, organizers, and imported sign-ups
+- FFXIV-specific event types, difficulty levels, and job information
+- Light and dark themes and partial German/English localization
+- Discord OAuth2 login and server membership integration
+- Creation, editing, and deletion of website events with server-specific event manager checks
+- Server-specific event management roles and searchable event management lists
+- Weekly calendar image export for event managers (currently using an Ætheris-themed layout)
+- RaidHelper server event import, with a temporary Ætheris-specific import button
+- RaidHelper event creation, update, and deletion webhook handlers
+
+RaidHelper integration is currently one-way. Website event changes are not yet sent back to RaidHelper.
+
+## Planned Features
+
+- Event visibility based on Discord server membership and public partner Discord servers
+- Calendar filters and improved search (the calendar filter UI is currently disabled)
+- More flexible RaidHelper import workflows as well as user-bound import
+- Event sign-ups and participation permissions
+- Personalized event views, favorites, and Discord reminders
+- Written FFXIV guides and gear-related resources
+
+## Technology Stack
+
+| Area                     | Technologies                                                 |
+| ------------------------ | ------------------------------------------------------------ |
+| Frontend                 | Vue 3, Quasar, Pinia, Vue Router, Vue I18n, TypeScript, SCSS |
+| Backend                  | Node.js, Express, TypeScript, express-session, Pino          |
+| Database                 | PostgreSQL, node-pg-migrate                                  |
+| Shared contracts         | Zod, TypeScript                                              |
+| Integrations             | Discord OAuth2, Discord.js, RaidHelper                       |
+| Testing and code quality | Vitest, Vue Test Utils, ESLint, Prettier                     |
+| Tooling                  | npm workspaces, Docker Compose, GitHub Actions               |
+
+## Project Structure
+
+The project is organized as an npm workspace monorepo.
+
+| Directory    | Purpose                                                             |
+| ------------ | ------------------------------------------------------------------- |
+| `frontend/`  | Quasar web application                                              |
+| `backend/`   | Express API, database access, migrations, and external integrations |
+| `contracts/` | Shared Zod schemas, TypeScript types, and API contracts             |
 
 ## Getting Started
 
+### Prerequisites
+
+- Node.js 26 or newer, with npm
+- Docker with Docker Compose
+- Git
+- A Discord application and bot for running the backend
+
 ### 1. Install dependencies
 
-Clone the repository and install the dependencies from the project root:
+```bash
+git clone https://github.com/Spreekatze/limitrausch.git
+cd limitrausch
+npm ci
+```
+
+### 2. Configure the environment
+
+Copy the example files to their corresponding local environment files:
+
+| Template                                         | Destination     |
+| ------------------------------------------------ | --------------- |
+| [`.env.example`](.env.example)                   | `.env`          |
+| [`backend/.env.example`](backend/.env.example)   | `backend/.env`  |
+| [`frontend/.env.example`](frontend/.env.example) | `frontend/.env` |
+
+Follow the [configuration guide](docs/configuration.md) to set up PostgreSQL, Discord OAuth2, and the Discord bot. RaidHelper credentials are only needed for the corresponding integration features.
+
+Never commit real credentials or session secrets.
+
+### 3. Start PostgreSQL and apply migrations
 
 ```bash
-npm install
+docker compose up -d --wait
+npm run migrate --workspace=backend
 ```
 
-### 2. Configure environment variables
-
-Copy the relevant `.env.example` files to `.env` files and configure the required variables for your local environment.
-
-Environment files are intentionally excluded from version control. Never commit real credentials, API keys, or secrets.
-
-### 3. Start PostgreSQL
-
-Start the local PostgreSQL service using Docker Compose:
-
-```bash
-docker compose up -d
-docker compose ps
-```
-
-The database uses a persistent Docker volume, so its data survives container restarts.
-
-The default development connection URL is:
-
-```text
-postgresql://limitrausch:limitrausch-dev-only@localhost:5432/limitrausch
-```
-
-To change the development password or host port, configure `POSTGRES_PASSWORD` or `POSTGRES_PORT` in the root `.env` file and update the backend connection URL accordingly.
-
-**Important:** These credentials are for local development only. Do not use them in production.
-
-To stop the services:
-
-```bash
-docker compose down
-```
-
-This does not remove the persistent database volume. Use `docker compose down -v` only if you intentionally want to delete the persisted database data.
+PostgreSQL uses a persistent Docker volume. Stop the database with `docker compose down` when it is no longer needed.
 
 ### 4. Start the application
 
-Start the frontend and backend in separate terminals from the repository root:
-
 ```bash
-npm run dev --workspace=frontend
+npm run dev
 ```
 
-```bash
-npm run dev --workspace=backend
-```
+- Frontend: <http://localhost:9000>
+- Backend: <http://localhost:3000>
+- Backend health endpoint: <http://localhost:3000/status/health>
 
-The backend listens on port `3000` by default. The frontend uses the development server configured by Quasar.
+The Quasar development server proxies requests under `/api` to the backend.
 
-Make sure the environment variables and database are configured before starting the backend.
+Open <http://localhost:9000/dashboard> to sign in with Discord.
 
 ## Development Commands
 
-Run the following commands from the repository root.
+Run these commands from the repository root.
 
-| Command             | Description                                            |
-| ------------------- | ------------------------------------------------------ |
-| `npm run typecheck` | Type-check the shared contracts, frontend, and backend |
-| `npm run lint`      | Check code style and lint rules                        |
-| `npm run lint:fix`  | Automatically fix supported lint issues                |
-| `npm test`          | Run the available workspace tests                      |
-| `npm run build`     | Build the contracts, frontend, and backend             |
+| Command                 | Description                              |
+| ----------------------- | ---------------------------------------- |
+| `npm run dev`           | Start the frontend and backend           |
+| `npm run typecheck`     | Type-check all workspaces                |
+| `npm run lint`          | Check formatting and lint rules          |
+| `npm run lint:fix`      | Fix supported formatting and lint issues |
+| `npm test`              | Run all workspace tests                  |
+| `npm run test:coverage` | Run tests and generate coverage reports  |
+| `npm run build`         | Build all workspaces                     |
 
-The shared contracts are built before the frontend and backend where required.
+To work on a single application, use `npm run dev --workspace=frontend` or `npm run dev --workspace=backend`.
 
-The test command runs Vitest suites for all three workspaces. Frontend component
-tests run in jsdom; backend route integration tests use an ephemeral local HTTP
-server. Tests mock Discord and PostgreSQL boundaries, so they do not require
-credentials, a running database, or external network access. To run one
-workspace only, use `npm test --workspace=frontend`,
-`npm test --workspace=backend`, or
-`npm test --workspace=@limitrausch/contracts`.
+Tests run with Vitest across all three workspaces. Frontend component tests use jsdom, while backend route integration tests use local HTTP servers with mocked external dependencies. The automated test suite does not require Discord credentials or a running PostgreSQL instance.
+
+Coverage reports are generated in `coverage/`.
 
 ## Database Migrations
 
-Database migrations are managed with `node-pg-migrate`.
-
-Run the following commands from the repository root:
+Database migrations use node-pg-migrate and live in [`backend/migrations/`](backend/migrations/).
 
 ```bash
-# Create a new migration
+# Create a migration
 npm run create-migration --workspace=backend -- <migration-name>
 
-# Preview pending migrations without applying them
+# Preview pending migrations
 npm run migrate-dry --workspace=backend
 
 # Apply pending migrations
 npm run migrate --workspace=backend
 ```
 
-The migration commands load environment variables from the root `.env` file.
+Migration scripts read the root `.env` file. Keep `DATABASE_URL` consistent with the backend PostgreSQL settings.
 
-Review generated migrations before applying them to a database.
+## Continuous Integration
 
-## Project Status
+GitHub Actions runs on pushes, pull requests, and manual workflow dispatches:
 
-Limitrausch is under active development. Features, APIs, and setup instructions may change as the project evolves.
+- **Quality checks:** dependency installation, type checking, tests with coverage, linting, and builds.
+- **Security audit:** independent audit of production dependencies with a high severity threshold.
+
+Coverage reports are uploaded as workflow artifacts and retained for 14 days.
+
+## Contributing
+
+Use [GitHub Issues](https://github.com/Spreekatze/limitrausch/issues) to report bugs or suggest features.
+
+Create a focused branch, follow the existing code style, add or update relevant tests, and run the quality checks before opening a pull request.
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
