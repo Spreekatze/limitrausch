@@ -12,6 +12,9 @@ import type { AddressInfo } from "node:net";
 import {
   API_ERROR_CODES,
   EVENT_TYPE,
+  JOBS,
+  JOB_ID,
+  STATUS_TYPE,
   type Event,
 } from "@limitrausch/contracts";
 import {
@@ -91,6 +94,7 @@ const event = {
   isPublic: false,
   discordGuild: { id: guild.id, name: guild.name },
 } satisfies Event;
+const paladinJob = JOBS.find((job) => job.id === JOB_ID.PLD)!;
 
 const app = express();
 app.use((request, _response, next) => {
@@ -147,6 +151,283 @@ beforeEach(async () => {
 });
 
 describe("events HTTP routes", () => {
+  it("hides participant names and identifiers from unauthenticated event responses", async () => {
+    const eventWithParticipants = {
+      ...event,
+      isPublic: true,
+      creator: { id: "creator-1", name: "Creator" },
+      leader: { id: "leader-1", name: "Leader" },
+      coLeaders: [{ id: "coleader-1", name: "Co-Leader" }],
+      signUps: [
+        {
+          id: 10,
+          raidHelperId: "raidhelper-1",
+          userId: "signup-user-1",
+          name: "Signup User",
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    } satisfies Event;
+    mocks.getEventById.mockResolvedValue(eventWithParticipants);
+    mocks.getEvents.mockResolvedValue([eventWithParticipants]);
+
+    const singleResponse = await httpFetch(`${baseUrl}/1`);
+    expect(singleResponse.status).toBe(200);
+    const singleEvent = (await singleResponse.json()) as Event;
+    expect(singleEvent.creator).toEqual({ id: "creator-1", name: "Creator" });
+    expect(singleEvent.leader).toEqual({ id: "leader-1", name: "Leader" });
+    expect(singleEvent.coLeaders).toEqual([
+      { id: "coleader-1", name: "Co-Leader" },
+    ]);
+    expect(singleEvent.signUps).toEqual([
+      {
+        id: 10,
+        status: STATUS_TYPE.BENCH,
+        jobFirstPrio: paladinJob,
+        jobFlexSecondPrio: [],
+      },
+    ]);
+
+    const listResponse = await httpFetch(`${baseUrl}?guildId=${guild.id}`);
+    expect(listResponse.status).toBe(200);
+    const listEvent = (
+      (await listResponse.json()) as { postedEvents: Event[] }
+    ).postedEvents[0];
+    expect(listEvent.creator).toEqual({ id: "creator-1", name: "Creator" });
+    expect(listEvent.leader).toEqual({ id: "leader-1", name: "Leader" });
+    expect(listEvent.signUps).toEqual([
+      {
+        id: 10,
+        status: STATUS_TYPE.BENCH,
+        jobFirstPrio: paladinJob,
+        jobFlexSecondPrio: [],
+      },
+    ]);
+  });
+
+  it("hides participant details for authenticated users without event-manager rights", async () => {
+    mocks.getGuildMemberInfo.mockResolvedValue({
+      userId: authUser.id,
+      guildId: guild.id,
+      roleIds: [],
+      isOwner: false,
+      isAdmin: false,
+    });
+    mocks.getEventById.mockResolvedValue({
+      ...event,
+      isPublic: true,
+      leader: { id: "leader-1", name: "Leader" },
+      signUps: [
+        {
+          id: 11,
+          userId: "signup-user-1",
+          name: "Signup User",
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    });
+    const nonManagerCookie = await createTestSessionCookie(baseUrl, {
+      authUser,
+    });
+
+    const response = await authenticatedFetch(
+      `${baseUrl}/1`,
+      {},
+      nonManagerCookie,
+    );
+    expect(response.status).toBe(200);
+    const visibleEvent = (await response.json()) as Event;
+    expect(visibleEvent.leader).toEqual({ id: "leader-1", name: "Leader" });
+    expect(visibleEvent.signUps).toEqual([
+      {
+        id: 11,
+        status: STATUS_TYPE.BENCH,
+        jobFirstPrio: paladinJob,
+        jobFlexSecondPrio: [],
+      },
+    ]);
+  });
+
+  it("redacts participant identities when the manager-rights lookup fails", async () => {
+    mocks.getGuildMemberInfo.mockRejectedValue(
+      new Error("Discord member lookup failed"),
+    );
+    const privateEvent = {
+      ...event,
+      isPublic: false,
+      leader: { id: "leader-1", name: "Leader" },
+      signUps: [
+        {
+          id: 14,
+          raidHelperId: "raidhelper-14",
+          userId: "signup-user-14",
+          name: "Signup User",
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    } satisfies Event;
+    mocks.getEventById.mockResolvedValue(privateEvent);
+    mocks.getEvents.mockResolvedValue([privateEvent]);
+
+    const singleResponse = await authenticatedFetch(`${baseUrl}/1`);
+    expect(singleResponse.status).toBe(200);
+    const singleEvent = (await singleResponse.json()) as Event;
+    expect(singleEvent.signUps).toEqual([
+      {
+        id: 14,
+        status: STATUS_TYPE.BENCH,
+        jobFirstPrio: paladinJob,
+        jobFlexSecondPrio: [],
+      },
+    ]);
+
+    const listResponse = await authenticatedFetch(
+      `${baseUrl}?guildId=${guild.id}`,
+    );
+    expect(listResponse.status).toBe(200);
+    const listEvent = (
+      (await listResponse.json()) as { postedEvents: Event[] }
+    ).postedEvents[0];
+    expect(listEvent.signUps).toEqual(singleEvent.signUps);
+  });
+
+  it("allows private events for guild members without exposing participant identities", async () => {
+    mocks.getGuildMemberInfo.mockResolvedValue({
+      userId: authUser.id,
+      guildId: guild.id,
+      roleIds: [],
+      isOwner: false,
+      isAdmin: false,
+    });
+    const privateEvent = {
+      ...event,
+      isPublic: false,
+      signUps: [
+        {
+          id: 11,
+          userId: "signup-user-1",
+          name: "Signup User",
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    } satisfies Event;
+    mocks.getEventById.mockResolvedValue(privateEvent);
+    mocks.getEvents.mockResolvedValue([privateEvent]);
+
+    const unauthenticated = await httpFetch(`${baseUrl}/1`);
+    expect(unauthenticated.status).toBe(403);
+    expect(await unauthenticated.json()).toEqual({
+      error: { code: API_ERROR_CODES.INSUFFICIENT_PERMISSIONS },
+    });
+
+    const memberResponse = await authenticatedFetch(`${baseUrl}/1`);
+    expect(memberResponse.status).toBe(200);
+    const memberEvent = (await memberResponse.json()) as Event;
+    expect(memberEvent.signUps).toEqual([
+      {
+        id: 11,
+        status: STATUS_TYPE.BENCH,
+        jobFirstPrio: paladinJob,
+        jobFlexSecondPrio: [],
+      },
+    ]);
+
+    const nonMemberCookie = await createTestSessionCookie(baseUrl, {
+      authUser: { ...authUser, userGuilds: [] },
+    });
+    const nonMemberResponse = await authenticatedFetch(
+      `${baseUrl}/1`,
+      {},
+      nonMemberCookie,
+    );
+    expect(nonMemberResponse.status).toBe(403);
+    expect(await nonMemberResponse.json()).toEqual({
+      error: { code: API_ERROR_CODES.INSUFFICIENT_PERMISSIONS },
+    });
+
+    const nonMemberListResponse = await authenticatedFetch(
+      `${baseUrl}?guildId=${guild.id}`,
+      {},
+      nonMemberCookie,
+    );
+    expect(nonMemberListResponse.status).toBe(200);
+    expect(await nonMemberListResponse.json()).toEqual({ postedEvents: [] });
+  });
+
+  it("allows event managers to view private events with participant names and jobs", async () => {
+    const privateEvent = {
+      ...event,
+      id: 12,
+      isPublic: false,
+      leader: { id: "leader-1", name: "Leader" },
+      signUps: [
+        {
+          id: 12,
+          userId: "signup-user-1",
+          name: "Signup User",
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    } satisfies Event;
+    mocks.getEventById.mockResolvedValue(privateEvent);
+    mocks.getEvents.mockResolvedValue([privateEvent]);
+
+    const privateResponse = await authenticatedFetch(`${baseUrl}/12`);
+    expect(privateResponse.status).toBe(200);
+    expect(await privateResponse.json()).toEqual(privateEvent);
+
+    const listResponse = await authenticatedFetch(
+      `${baseUrl}?guildId=${guild.id}`,
+    );
+    expect(listResponse.status).toBe(200);
+    expect(await listResponse.json()).toEqual({
+      postedEvents: [privateEvent],
+    });
+  });
+
+  it("allows event managers to view public events with participant names and jobs", async () => {
+    const publicEvent = {
+      ...event,
+      id: 13,
+      isPublic: true,
+      leader: { id: "leader-1", name: "Leader" },
+      signUps: [
+        {
+          id: 13,
+          userId: "signup-user-1",
+          name: "Signup User",
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    } satisfies Event;
+    mocks.getEventById.mockResolvedValue(publicEvent);
+    mocks.getEvents.mockResolvedValue([publicEvent]);
+
+    const publicResponse = await authenticatedFetch(`${baseUrl}/13`);
+    expect(publicResponse.status).toBe(200);
+    expect(await publicResponse.json()).toEqual(publicEvent);
+
+    const listResponse = await authenticatedFetch(
+      `${baseUrl}?guildId=${guild.id}`,
+    );
+    expect(listResponse.status).toBe(200);
+    expect(await listResponse.json()).toEqual({
+      postedEvents: [publicEvent],
+    });
+  });
+
   it("returns events for the requested guild", async () => {
     const response = await authenticatedFetch(`${baseUrl}?guildId=${guild.id}`);
 

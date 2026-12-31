@@ -31,8 +31,17 @@ async function hasEventManagementRightsForEvent(
   return hasRights;
 }
 
-function canAccessEvent(event: Event, hasManagerRights: boolean): boolean {
-  return event.isPublic || hasManagerRights;
+function canAccessEvent(request: Request, event: Event): boolean {
+  if (event.isPublic) {
+    return true;
+  }
+
+  const guildId = event.discordGuild?.id;
+  return Boolean(
+    request.session.authUser &&
+      guildId &&
+      request.session.authUser.userGuilds.some((guild) => guild.id === guildId),
+  );
 }
 
 function redactParticipantIdentitiesForNonManagers(
@@ -58,13 +67,14 @@ export async function getViewableEvent(
   request: Request,
   event: Event,
 ): Promise<Event | undefined> {
+  if (!canAccessEvent(request, event)) {
+    return undefined;
+  }
+
   const hasManagerRights = await hasEventManagementRightsForEvent(
     request,
     event,
   );
-  if (!canAccessEvent(event, hasManagerRights)) {
-    return undefined;
-  }
 
   return redactParticipantIdentitiesForNonManagers(event, hasManagerRights);
 }
@@ -77,14 +87,15 @@ export async function getViewableEvents(
 
   const visibleEvents = await Promise.all(
     events.map(async (event) => {
+      if (!canAccessEvent(request, event)) {
+        return undefined;
+      }
+
       const hasManagerRights = await hasEventManagementRightsForEvent(
         request,
         event,
         managerRightsCache,
       );
-      if (!canAccessEvent(event, hasManagerRights)) {
-        return undefined;
-      }
 
       return redactParticipantIdentitiesForNonManagers(
         event,
