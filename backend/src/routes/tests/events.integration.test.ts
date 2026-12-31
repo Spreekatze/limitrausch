@@ -192,9 +192,8 @@ describe("events HTTP routes", () => {
 
     const listResponse = await httpFetch(`${baseUrl}?guildId=${guild.id}`);
     expect(listResponse.status).toBe(200);
-    const listEvent = (
-      (await listResponse.json()) as { postedEvents: Event[] }
-    ).postedEvents[0];
+    const listEvent = ((await listResponse.json()) as { postedEvents: Event[] })
+      .postedEvents[0];
     expect(listEvent.creator).toEqual({ id: "creator-1", name: "Creator" });
     expect(listEvent.leader).toEqual({ id: "leader-1", name: "Leader" });
     expect(listEvent.signUps).toEqual([
@@ -291,9 +290,8 @@ describe("events HTTP routes", () => {
       `${baseUrl}?guildId=${guild.id}`,
     );
     expect(listResponse.status).toBe(200);
-    const listEvent = (
-      (await listResponse.json()) as { postedEvents: Event[] }
-    ).postedEvents[0];
+    const listEvent = ((await listResponse.json()) as { postedEvents: Event[] })
+      .postedEvents[0];
     expect(listEvent.signUps).toEqual(singleEvent.signUps);
   });
 

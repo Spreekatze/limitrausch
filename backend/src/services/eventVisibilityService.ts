@@ -39,8 +39,8 @@ function canAccessEvent(request: Request, event: Event): boolean {
   const guildId = event.discordGuild?.id;
   return Boolean(
     request.session.authUser &&
-      guildId &&
-      request.session.authUser.userGuilds.some((guild) => guild.id === guildId),
+    guildId &&
+    request.session.authUser.userGuilds.some((guild) => guild.id === guildId),
   );
 }
 
@@ -97,10 +97,7 @@ export async function getViewableEvents(
         managerRightsCache,
       );
 
-      return redactParticipantIdentitiesForNonManagers(
-        event,
-        hasManagerRights,
-      );
+      return redactParticipantIdentitiesForNonManagers(event, hasManagerRights);
     }),
   );
 

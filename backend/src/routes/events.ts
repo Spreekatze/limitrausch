@@ -41,10 +41,7 @@ router.get("/:eventId", async (request, response, next) => {
   const visibleEvent = await getViewableEvent(request, event);
   if (!visibleEvent) {
     return next(
-      new HttpError(
-        403,
-        "User is not authorized to view this private event.",
-      ),
+      new HttpError(403, "User is not authorized to view this private event."),
     );
   }
 

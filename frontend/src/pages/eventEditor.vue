@@ -117,11 +117,7 @@
           <q-input :model-value="title" label="Titel" filled @update:model-value="onTitleInput" />
           <q-input v-model.lazy="description" label="Beschreibung" type="textarea" filled />
           <div class="creation-form__visibility row items-center q-my-md">
-            <q-toggle
-              v-model="isPublic"
-              label="Öffentlich sichtbar"
-              color="primary"
-            />
+            <q-toggle v-model="isPublic" label="Öffentlich sichtbar" color="primary" />
             <q-icon name="info" size="18px" class="q-ml-xs cursor-help text-grey-7">
               <q-tooltip>
                 Öffentlich: ohne Anmeldung sichtbar. Privat: nur für berechtigte Nutzer.
