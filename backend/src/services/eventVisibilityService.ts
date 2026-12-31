@@ -5,6 +5,21 @@ import { getCurrentDiscordUserGuilds } from "./discordService.js";
 
 type ManagerRightsCache = Map<string, Promise<boolean>>;
 
+async function getCurrentGuildIds(
+  request: Request,
+): Promise<Set<string> | undefined> {
+  try {
+    const guilds = await getCurrentDiscordUserGuilds(request);
+    return new Set(guilds.map((guild) => guild.id));
+  } catch (error: unknown) {
+    request.log?.warn(
+      { err: error, userId: request.session.authUser?.id },
+      "Failed to verify current Discord guild membership for event response",
+    );
+    return undefined;
+  }
+}
+
 async function hasEventManagementRightsForEvent(
   request: Request,
   event: Event,
@@ -34,15 +49,21 @@ async function hasEventManagementRightsForEvent(
 
 function canAccessEvent(
   event: Event,
-  currentUserGuilds?: readonly { id: string }[],
+  currentUserGuildIds?: ReadonlySet<string>,
 ): boolean {
   if (event.isPublic) {
     return true;
   }
 
   const guildId = event.discordGuild?.id;
-  return Boolean(
-    guildId && currentUserGuilds?.some((guild) => guild.id === guildId),
+  return Boolean(guildId && currentUserGuildIds?.has(guildId));
+}
+
+function hasParticipantIdentities(event: Event): boolean {
+  return (
+    event.signUps?.some(
+      (signUp) => signUp.name || signUp.userId || signUp.raidHelperId,
+    ) ?? false
   );
 }
 
@@ -69,18 +90,22 @@ export async function getViewableEvent(
   request: Request,
   event: Event,
 ): Promise<Event | undefined> {
-  const currentUserGuilds =
-    !event.isPublic && request.session.authUser
-      ? await getCurrentDiscordUserGuilds(request)
-      : undefined;
-  if (!canAccessEvent(event, currentUserGuilds)) {
+  const needsMembershipCheck =
+    !event.isPublic && Boolean(request.session.authUser);
+  const currentUserGuildIds = needsMembershipCheck
+    ? await getCurrentGuildIds(request)
+    : undefined;
+  const membershipCheckFailed =
+    needsMembershipCheck && currentUserGuildIds === undefined;
+
+  if (!canAccessEvent(event, currentUserGuildIds)) {
     return undefined;
   }
 
-  const hasManagerRights = await hasEventManagementRightsForEvent(
-    request,
-    event,
-  );
+  const hasManagerRights =
+    !membershipCheckFailed && hasParticipantIdentities(event)
+      ? await hasEventManagementRightsForEvent(request, event)
+      : false;
 
   return redactParticipantIdentitiesForNonManagers(event, hasManagerRights);
 }
@@ -90,22 +115,29 @@ export async function getViewableEvents(
   events: Event[],
 ): Promise<Event[]> {
   const managerRightsCache: ManagerRightsCache = new Map();
-  const currentUserGuilds =
-    request.session.authUser && events.some((event) => !event.isPublic)
-      ? await getCurrentDiscordUserGuilds(request)
-      : undefined;
+  const needsMembershipCheck =
+    Boolean(request.session.authUser) &&
+    events.some((event) => !event.isPublic);
+  const currentUserGuildIds = needsMembershipCheck
+    ? await getCurrentGuildIds(request)
+    : undefined;
+  const membershipCheckFailed =
+    needsMembershipCheck && currentUserGuildIds === undefined;
 
   const visibleEvents = await Promise.all(
     events.map(async (event) => {
-      if (!canAccessEvent(event, currentUserGuilds)) {
+      if (!canAccessEvent(event, currentUserGuildIds)) {
         return undefined;
       }
 
-      const hasManagerRights = await hasEventManagementRightsForEvent(
-        request,
-        event,
-        managerRightsCache,
-      );
+      const hasManagerRights =
+        !membershipCheckFailed && hasParticipantIdentities(event)
+          ? await hasEventManagementRightsForEvent(
+              request,
+              event,
+              managerRightsCache,
+            )
+          : false;
 
       return redactParticipantIdentitiesForNonManagers(event, hasManagerRights);
     }),

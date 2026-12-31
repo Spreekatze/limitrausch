@@ -168,6 +168,41 @@ beforeEach(async () => {
 });
 
 describe("events HTTP routes", () => {
+  it("does not check manager rights for event lists without signup identities", async () => {
+    const response = await authenticatedFetch(`${baseUrl}?guildId=${guild.id}`);
+
+    expect(response.status).toBe(200);
+    expect(mocks.getCurrentDiscordUserGuilds).toHaveBeenCalledOnce();
+    expect(mocks.getGuildMemberInfo).not.toHaveBeenCalled();
+    expect(mocks.getDiscordGuildManagerRoles).not.toHaveBeenCalled();
+  });
+
+  it("reuses manager rights checks for events in the same guild within a request", async () => {
+    const eventsWithSignUps = [21, 22].map((id) => ({
+      ...event,
+      id,
+      isPublic: true,
+      signUps: [
+        {
+          id,
+          userId: `signup-user-${id}`,
+          name: `Signup User ${id}`,
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    })) satisfies Event[];
+    mocks.getEvents.mockResolvedValue(eventsWithSignUps);
+
+    const response = await authenticatedFetch(`${baseUrl}?guildId=${guild.id}`);
+
+    expect(response.status).toBe(200);
+    expect(mocks.getGuildMemberInfo).toHaveBeenCalledOnce();
+    expect(mocks.getDiscordGuildManagerRoles).toHaveBeenCalledOnce();
+    expect(mocks.getCurrentDiscordUserGuilds).not.toHaveBeenCalled();
+  });
+
   it("hides participant names and identifiers from unauthenticated event responses", async () => {
     const eventWithParticipants = {
       ...event,
@@ -310,6 +345,69 @@ describe("events HTTP routes", () => {
     const listEvent = ((await listResponse.json()) as { postedEvents: Event[] })
       .postedEvents[0];
     expect(listEvent.signUps).toEqual(singleEvent.signUps);
+  });
+
+  it("keeps public events but excludes private events and redacts identities when membership lookup fails", async () => {
+    const publicEvent = {
+      ...event,
+      id: 15,
+      isPublic: true,
+      signUps: [
+        {
+          id: 15,
+          raidHelperId: "raidhelper-15",
+          userId: "signup-user-15",
+          name: "Public Signup",
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    } satisfies Event;
+    const privateEvent = {
+      ...event,
+      id: 16,
+      isPublic: false,
+      signUps: [
+        {
+          id: 16,
+          raidHelperId: "raidhelper-16",
+          userId: "signup-user-16",
+          name: "Private Signup",
+          status: STATUS_TYPE.BENCH,
+          jobFirstPrio: paladinJob,
+          jobFlexSecondPrio: [],
+        },
+      ],
+    } satisfies Event;
+    mocks.getEvents.mockResolvedValue([privateEvent, publicEvent]);
+    mocks.getEventById.mockResolvedValue(privateEvent);
+    mocks.getCurrentDiscordUserGuilds.mockRejectedValue(
+      new Error("Discord membership lookup failed"),
+    );
+
+    const listResponse = await authenticatedFetch(
+      `${baseUrl}?guildId=${guild.id}`,
+    );
+    expect(listResponse.status).toBe(200);
+    const listedEvents = (await listResponse.json()) as {
+      postedEvents: Event[];
+    };
+    expect(listedEvents.postedEvents.map(({ id }) => id)).toEqual([
+      publicEvent.id,
+    ]);
+    expect(listedEvents.postedEvents[0].signUps).toEqual([
+      {
+        id: 15,
+        status: STATUS_TYPE.BENCH,
+        jobFirstPrio: paladinJob,
+        jobFlexSecondPrio: [],
+      },
+    ]);
+
+    const singleResponse = await authenticatedFetch(`${baseUrl}/16`);
+    expect(singleResponse.status).toBe(403);
+    expect(mocks.getGuildMemberInfo).not.toHaveBeenCalled();
   });
 
   it("allows private events for guild members without exposing participant identities", async () => {
