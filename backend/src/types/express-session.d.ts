@@ -8,6 +8,7 @@ declare module "express-session" {
     discordAccessToken?: string; // Store access token for discord data from user
     discordRefreshToken?: string;
     discordTokenExpiresAt?: number;
+    discordUserDataFetchedAt?: number;
   }
 }
 

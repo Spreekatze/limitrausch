@@ -18,10 +18,10 @@ import {
   getEventFromRaidHelperById,
   getEventsFromRaidHelperByServer,
 } from "./raidHelperAPI.js";
-import { RaidHelperImportResponse, UserGuild } from "@limitrausch/contracts";
+import { Guild, RaidHelperImportResponse } from "@limitrausch/contracts";
 
 export async function importRaidHelperEventsFromGuild(
-  guild: UserGuild,
+  guild: Guild,
   fetchEvents = getEventsFromRaidHelperByServer,
 ): Promise<RaidHelperImportResponse> {
   let imported = 0;
@@ -81,7 +81,7 @@ export async function importRaidHelperEventsFromGuild(
 }
 
 export async function importRaidHelperEventById(
-  guilds: UserGuild[],
+  guilds: Guild[],
   eventId: string,
   fetchEvents = getEventFromRaidHelperById,
 ): Promise<RaidHelperImportResponse> {

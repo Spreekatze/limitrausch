@@ -1,9 +1,9 @@
 import { Pool, PoolClient } from "pg";
 import { pool } from "./databaseConnection.js";
-import { GuildConfig, UserGuild } from "@limitrausch/contracts";
+import { Guild, GuildConfig } from "@limitrausch/contracts";
 
 export async function upsertDiscordGuild(
-  guild: UserGuild,
+  guild: Guild,
   client: Pool | PoolClient = pool,
 ): Promise<void> {
   await client.query(

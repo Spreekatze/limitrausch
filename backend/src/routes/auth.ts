@@ -4,14 +4,78 @@ import {
   authStatusResponseSchema,
   authUserSchema,
   discordOAuthUserSchema,
+  type AuthUser,
 } from "@limitrausch/contracts";
 import { HttpError } from "../errors/httpError.js";
 import { mapGuildDataToUserGuild } from "../mapping/guildMapping.js";
-import { authGuildSchema } from "../types/guildSchema.js";
 import { getGuilds } from "../discordBot/guildService.js";
 import { discordTokenResponseSchema } from "../types/discordSchema.js";
+import {
+  getDiscordUserGuilds,
+  getValidDiscordAccessToken,
+} from "../services/discordService.js";
 
 const router = express.Router();
+const AUTH_USER_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
+async function fetchAuthUser(
+  accessToken: string,
+  previousUser?: AuthUser,
+): Promise<AuthUser> {
+  const userResponse = await fetch("https://discord.com/api/users/@me", {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+  if (!userResponse.ok) {
+    throw new HttpError(502, "Discord OAuth user request failed.", {
+      upstreamStatus: userResponse.status,
+    });
+  }
+
+  const discordOAuthUserResult = discordOAuthUserSchema.safeParse(
+    await userResponse.json(),
+  );
+  if (!discordOAuthUserResult.success) {
+    throw new HttpError(502, "Discord returned invalid user data.");
+  }
+
+  const discordOAuthUser = discordOAuthUserResult.data;
+
+  const [discordUserGuilds, botGuilds] = await Promise.all([
+    getDiscordUserGuilds(accessToken),
+    getGuilds(),
+  ]);
+  const botGuildIds = new Set(botGuilds.map((guild) => guild.id));
+  const userGuilds = await Promise.all(
+    discordUserGuilds.map((guild) =>
+      mapGuildDataToUserGuild(discordOAuthUser.id, guild, botGuildIds),
+    ),
+  );
+
+  // Get whitelist for admin users
+  const whitelist = process.env.DISCORD_USER_ID_WHITELIST?.split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+
+  return authUserSchema.parse({
+    id: discordOAuthUser.id,
+    username: discordOAuthUser.global_name,
+    avatar: discordOAuthUser.avatar,
+    preferences: previousUser?.preferences,
+    isAdmin: Boolean(whitelist?.includes(discordOAuthUser.id)),
+    userGuilds,
+  });
+}
+
+function saveSession(request: express.Request): Promise<void> {
+  return new Promise((resolve, reject) => {
+    request.session.save((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
 
 router.get("/discord", (request, response) => {
   // User is already logged in, redirect to home page
@@ -79,70 +143,9 @@ router.get("/discord/callback", async (request, response, next) => {
   }
   const tokenData = tokenParsed.data;
 
-  // Use the access token to fetch user information
-  const userResponse = await fetch("https://discord.com/api/users/@me", {
-    headers: {
-      Authorization: `Bearer ${tokenData.access_token}`,
-    },
-  });
-  if (!userResponse.ok) {
-    throw new HttpError(502, "Discord OAuth user request failed.", {
-      upstreamStatus: userResponse.status,
-    });
-  }
-  const discordUser = await userResponse.json();
-
-  const discordOAuthUserResult = discordOAuthUserSchema.safeParse(discordUser);
-  if (!discordOAuthUserResult.success) {
-    throw new HttpError(502, "Discord returned invalid user data.");
-  }
-  const discordOAuthUser = discordOAuthUserResult.data;
-
-  // Look at guilds
-  const userGuildsResponse = await fetch(
-    "https://discord.com/api/users/@me/guilds",
-    {
-      headers: {
-        Authorization: `Bearer ${tokenData.access_token}`,
-      },
-    },
-  );
-  const discordUserGuilds = await userGuildsResponse.json();
-  if (!userGuildsResponse.ok) {
-    throw new HttpError(502, "Discord OAuth user guild request failed.", {
-      upstreamStatus: userGuildsResponse.status,
-    });
-  }
-  const discordUserGuildsResult = authGuildSchema
-    .array()
-    .safeParse(discordUserGuilds);
-  if (!discordUserGuildsResult.success) {
-    throw new HttpError(502, "Discord returned invalid guild data.");
-  }
-  const botGuilds = await getGuilds();
-  const botGuildIds = new Set(botGuilds.map((guild) => guild.id));
-
-  const userGuilds = await Promise.all(
-    discordUserGuildsResult.data.map((guild) =>
-      mapGuildDataToUserGuild(discordOAuthUser.id, guild, botGuildIds),
-    ),
-  );
-
-  // Check if the user is in the whitelist of admins
-  const whitelist = process.env.DISCORD_USER_ID_WHITELIST?.split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-
-  const isAdmin = Boolean(whitelist?.includes(discordOAuthUser.id));
-
   //TODO: fetch preferences and get them in the session.authuser
-  request.session.authUser = authUserSchema.parse({
-    id: discordOAuthUser.id,
-    username: discordOAuthUser.global_name,
-    avatar: discordOAuthUser.avatar,
-    isAdmin,
-    userGuilds,
-  });
+  request.session.authUser = await fetchAuthUser(tokenData.access_token);
+  request.session.discordUserDataFetchedAt = Date.now();
 
   const frontendUrl = process.env.FRONTEND_URL;
   if (!frontendUrl) {
@@ -164,19 +167,39 @@ router.get("/discord/callback", async (request, response, next) => {
   });
 });
 
-router.get("/me", (request, response) => {
+router.get("/me", async (request, response, next) => {
   if (!request.session.authUser) {
     response.json(
       authStatusResponseSchema.parse({ loggedIn: false, user: null }),
     );
     return;
   }
-  response.json(
-    authStatusResponseSchema.parse({
-      loggedIn: true,
-      user: request.session.authUser,
-    }),
-  );
+
+  try {
+    const isStale =
+      !request.session.discordUserDataFetchedAt ||
+      Date.now() - request.session.discordUserDataFetchedAt >=
+        AUTH_USER_REFRESH_INTERVAL_MS;
+
+    if (isStale) {
+      const accessToken = await getValidDiscordAccessToken(request);
+      request.session.authUser = await fetchAuthUser(
+        accessToken,
+        request.session.authUser,
+      );
+      request.session.discordUserDataFetchedAt = Date.now();
+      await saveSession(request);
+    }
+
+    response.json(
+      authStatusResponseSchema.parse({
+        loggedIn: true,
+        user: request.session.authUser,
+      }),
+    );
+  } catch (error: unknown) {
+    next(error);
+  }
 });
 
 router.get("/logout", (request, response, next) => {

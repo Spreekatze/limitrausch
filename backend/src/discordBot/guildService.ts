@@ -35,7 +35,11 @@ export async function getGuildMemberInfo(
   let guild;
 
   try {
-    guild = await client.guilds.fetch(guildId);
+    guild = await client.guilds.fetch({
+      guild: guildId,
+      force: true,
+      cache: false,
+    });
   } catch (error: unknown) {
     // Discord-API-Error 10004: Unknown Guild
     if (error instanceof DiscordAPIError && error.code === 10004) {
@@ -46,7 +50,11 @@ export async function getGuildMemberInfo(
   }
 
   try {
-    const member = await guild.members.fetch(userId);
+    const member = await guild.members.fetch({
+      user: userId,
+      force: true,
+      cache: false,
+    });
 
     return {
       userId: member.id,

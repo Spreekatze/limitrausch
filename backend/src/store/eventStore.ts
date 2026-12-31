@@ -21,7 +21,7 @@ import {
   eventTimeRangeSchema,
   UpdateEvent,
   Event,
-  UserGuild,
+  Guild,
 } from "@limitrausch/contracts";
 import { upsertDiscordGuild } from "../database/discordGuild.js";
 import { HttpError } from "../errors/httpError.js";
@@ -163,7 +163,7 @@ export const getEventByRaidHelperId = (id: string) =>
 
 export async function addEvent(
   event: CreateEvent,
-  guild?: UserGuild,
+  guild?: Guild,
 ): Promise<Event> {
   assertEventTimeRange(event.startTime, event.endTime);
   if (!event.discordGuild && (event.signUps?.length ?? 0) > 0) {

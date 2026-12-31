@@ -46,6 +46,7 @@ export function attachTestSessions(app: Express): void {
       discordAccessToken: request.session.discordAccessToken,
       discordRefreshToken: request.session.discordRefreshToken,
       discordTokenExpiresAt: request.session.discordTokenExpiresAt,
+      discordUserDataFetchedAt: request.session.discordUserDataFetchedAt,
     });
   });
 }

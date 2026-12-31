@@ -6,7 +6,7 @@ import {
   StatusType,
   statusTypeSchema,
   CreateSignUp,
-  UserGuild,
+  Guild,
 } from "@limitrausch/contracts";
 import { jobsByRaidHelperName } from "../services/jobService.js";
 import {
@@ -17,7 +17,7 @@ import {
 
 export function mapRaidHelperGeneralEventDataToEvent(
   raidhelperEvent: RaidHelperEvent,
-  server: UserGuild,
+  server: Guild,
 ): CreateEvent {
   const event: CreateEvent = {
     creator: raidhelperEvent.creator,

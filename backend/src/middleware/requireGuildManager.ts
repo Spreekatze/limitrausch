@@ -1,7 +1,9 @@
 import type { RequestHandler } from "express";
 import { HttpError } from "../errors/httpError.js";
-import { authGuildSchema } from "../types/guildSchema.js";
-import { getValidDiscordAccessToken } from "../services/discordService.js";
+import {
+  getDiscordUserGuilds,
+  getValidDiscordAccessToken,
+} from "../services/discordService.js";
 
 const requireGuildManager: RequestHandler = async (req, res, next) => {
   const authUser = req.session.authUser;
@@ -43,27 +45,8 @@ async function isGuildOwnerOrAdmin(
   accessToken: string,
   guildId: string,
 ): Promise<boolean> {
-  const response = await fetch("https://discord.com/api/users/@me/guilds", {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new HttpError(502, "Discord OAuth user guild request failed.", {
-      upstreamStatus: response.status,
-    });
-  }
-
-  const userGuild = await response.json();
-  const discordUserGuildsResult = authGuildSchema.array().safeParse(userGuild);
-  if (!discordUserGuildsResult.success) {
-    throw new HttpError(502, "Discord returned invalid guild data.");
-  }
-
-  const guild = discordUserGuildsResult.data.find(
-    (entry) => entry.id === guildId,
-  );
+  const guilds = await getDiscordUserGuilds(accessToken);
+  const guild = guilds.find((entry) => entry.id === guildId);
 
   if (!guild) {
     return false;

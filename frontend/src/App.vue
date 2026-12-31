@@ -13,7 +13,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { onBeforeUnmount, onMounted } from 'vue';
 import { useNotify } from './composable/useNotify';
 import { useAuthStore } from './stores/auth-store.js';
 import { getUserErrorMessage } from './utils/error-messages';
@@ -22,10 +22,28 @@ import Footer from './components/Footer.vue';
 import KofiButton from './components/KofiButton.vue';
 const authStore = useAuthStore();
 const notify = useNotify();
+const AUTH_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+let authRefreshInterval: number | undefined;
 
 onMounted(() => {
   authStore.initAuth().catch((error) => {
     notify.error(getUserErrorMessage(error));
   });
+
+  authRefreshInterval = window.setInterval(refreshAuthIfVisible, AUTH_REFRESH_INTERVAL_MS);
+  document.addEventListener('visibilitychange', refreshAuthIfVisible);
 });
+
+onBeforeUnmount(() => {
+  if (authRefreshInterval !== undefined) {
+    window.clearInterval(authRefreshInterval);
+  }
+  document.removeEventListener('visibilitychange', refreshAuthIfVisible);
+});
+
+function refreshAuthIfVisible() {
+  if (!document.hidden && authStore.loggedIn) {
+    void authStore.refreshCurrentUser();
+  }
+}
 </script>

@@ -8,6 +8,7 @@ import { addDiscordGuild } from "../store/guildStore.js";
 import requireEventManager from "../middleware/requireGuildManager.js";
 import { HttpError } from "../errors/httpError.js";
 import requireAuth from "../middleware/requireAuth.js";
+import { getCurrentDiscordUserGuilds } from "../services/discordService.js";
 
 const router = express.Router();
 
@@ -63,13 +64,8 @@ router.get("/:eventId", requireAuth, async (request, response, next) => {
   if (typeof eventId !== "string") {
     return next(new HttpError(400, "Import failed due to invalid event id"));
   }
-  const userGuilds = request.session.authUser?.userGuilds;
-  if (!userGuilds) {
-    return next(
-      new HttpError(404, "Import failed due to missing guild information"),
-    );
-  }
-  const result = await importRaidHelperEventById(userGuilds, eventId);
+  const currentGuilds = await getCurrentDiscordUserGuilds(request);
+  const result = await importRaidHelperEventById(currentGuilds, eventId);
   if (result.failed) {
     return next(new HttpError(500, "Import failed due to guild error"));
   }

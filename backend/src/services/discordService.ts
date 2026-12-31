@@ -1,9 +1,50 @@
 import type { Request } from "express";
+import { authGuildSchema, type AuthGuild } from "../types/guildSchema.js";
 import { HttpError } from "../errors/httpError.js";
 import { discordTokenResponseSchema } from "../types/discordSchema.js";
 
 const DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
+const DISCORD_USER_GUILDS_URL = "https://discord.com/api/users/@me/guilds";
 const TOKEN_REFRESH_BUFFER_MS = 60_000; // in milliseconds
+
+export async function getDiscordUserGuilds(
+  accessToken: string,
+): Promise<AuthGuild[]> {
+  const response = await fetch(DISCORD_USER_GUILDS_URL, {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new HttpError(
+      response.status === 401 ? 401 : 502,
+      "Discord OAuth user guild request failed.",
+      { upstreamStatus: response.status },
+    );
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new HttpError(502, "Discord returned invalid guild data.");
+  }
+
+  const result = authGuildSchema.array().safeParse(data);
+  if (!result.success) {
+    throw new HttpError(502, "Discord returned invalid guild data.");
+  }
+
+  return result.data;
+}
+
+export async function getCurrentDiscordUserGuilds(
+  request: Request,
+): Promise<AuthGuild[]> {
+  const accessToken = await getValidDiscordAccessToken(request);
+  return getDiscordUserGuilds(accessToken);
+}
 
 export async function getValidDiscordAccessToken(
   request: Request,

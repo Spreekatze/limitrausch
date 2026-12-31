@@ -1,6 +1,7 @@
 import type { Request } from "express";
 import type { Event } from "@limitrausch/contracts";
 import { isEventManager } from "./managerService.js";
+import { getCurrentDiscordUserGuilds } from "./discordService.js";
 
 type ManagerRightsCache = Map<string, Promise<boolean>>;
 
@@ -31,16 +32,17 @@ async function hasEventManagementRightsForEvent(
   return hasRights;
 }
 
-function canAccessEvent(request: Request, event: Event): boolean {
+function canAccessEvent(
+  event: Event,
+  currentUserGuilds?: readonly { id: string }[],
+): boolean {
   if (event.isPublic) {
     return true;
   }
 
   const guildId = event.discordGuild?.id;
   return Boolean(
-    request.session.authUser &&
-    guildId &&
-    request.session.authUser.userGuilds.some((guild) => guild.id === guildId),
+    guildId && currentUserGuilds?.some((guild) => guild.id === guildId),
   );
 }
 
@@ -67,7 +69,11 @@ export async function getViewableEvent(
   request: Request,
   event: Event,
 ): Promise<Event | undefined> {
-  if (!canAccessEvent(request, event)) {
+  const currentUserGuilds =
+    !event.isPublic && request.session.authUser
+      ? await getCurrentDiscordUserGuilds(request)
+      : undefined;
+  if (!canAccessEvent(event, currentUserGuilds)) {
     return undefined;
   }
 
@@ -84,10 +90,14 @@ export async function getViewableEvents(
   events: Event[],
 ): Promise<Event[]> {
   const managerRightsCache: ManagerRightsCache = new Map();
+  const currentUserGuilds =
+    request.session.authUser && events.some((event) => !event.isPublic)
+      ? await getCurrentDiscordUserGuilds(request)
+      : undefined;
 
   const visibleEvents = await Promise.all(
     events.map(async (event) => {
-      if (!canAccessEvent(request, event)) {
+      if (!canAccessEvent(event, currentUserGuilds)) {
         return undefined;
       }
 
