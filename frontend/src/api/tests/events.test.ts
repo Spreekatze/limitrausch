@@ -210,7 +210,7 @@ describe('event API client', () => {
     fetchMock.mockResolvedValue(jsonResponse(importResult));
 
     await expect(request()).resolves.toEqual(importResult);
-    expect(fetchMock).toHaveBeenCalledWith(url);
+    expect(fetchMock).toHaveBeenCalledWith(url, { method: 'POST' });
   });
 
   it.each([

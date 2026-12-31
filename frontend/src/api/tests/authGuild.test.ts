@@ -32,6 +32,7 @@ describe('auth and guild API clients', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ loggedIn: false, user: null }));
     await expect(logout()).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', {
+      method: 'POST',
       credentials: 'include',
     });
   });

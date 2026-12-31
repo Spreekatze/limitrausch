@@ -69,6 +69,14 @@ router.post(
         new HttpError(400, "Invalid event data", {}, result.error.issues),
       );
     }
+    const guildId = request.params.guildId;
+    if (typeof guildId !== "string") {
+      return next(new HttpError(400, "Invalid guild id"));
+    }
+
+    if (result.data.discordGuild?.id !== guildId) {
+      return next(new HttpError(400, "Discord guild ID mismatch."));
+    }
 
     const event: CreateEvent = {
       ...result.data,

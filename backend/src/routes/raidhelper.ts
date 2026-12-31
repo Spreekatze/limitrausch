@@ -13,7 +13,7 @@ import { getCurrentDiscordUserGuilds } from "../services/discordService.js";
 const router = express.Router();
 
 // Request events from raid-helper by guildId
-router.get(
+router.post(
   "/guild/:guildId",
   requireEventManager,
   async (request, response, next) => {
@@ -44,7 +44,7 @@ router.get(
 );
 
 // Request events from raid-helper by user
-router.get("/user", requireAuth, async (request, response, next) => {
+router.post("/user", requireAuth, async (request, response, next) => {
   const user = request.session.authUser?.id;
 
   if (!user) {
@@ -59,13 +59,21 @@ router.get("/user", requireAuth, async (request, response, next) => {
 });
 
 // Request event from raid-helper by eventId
-router.get("/:eventId", requireAuth, async (request, response, next) => {
+router.post("/:eventId", requireAuth, async (request, response, next) => {
   const eventId = request.params.eventId;
   if (typeof eventId !== "string") {
     return next(new HttpError(400, "Import failed due to invalid event id"));
   }
+  const userId = request.session.authUser?.id;
+  if (!userId) {
+    return next(new HttpError(401, "User is not logged in."));
+  }
   const currentGuilds = await getCurrentDiscordUserGuilds(request);
-  const result = await importRaidHelperEventById(currentGuilds, eventId);
+  const result = await importRaidHelperEventById(
+    currentGuilds,
+    eventId,
+    userId,
+  );
   if (result.failed) {
     return next(new HttpError(500, "Import failed due to guild error"));
   }

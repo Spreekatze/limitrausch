@@ -63,6 +63,12 @@ app.get("/", (request, response) => {
     );
 });
 
+// Prevent caching of personalized API responses
+app.use(["/auth", "/events", "/guild"], (_request, response, next) => {
+  response.set("Cache-Control", "private, no-store");
+  next();
+});
+
 // Define routes for the application
 app.use("/status", statusRoutes);
 app.use("/auth", authRoutes);

@@ -14,10 +14,16 @@ import {
   importRaidHelperEventById,
   importRaidHelperEventsFromGuild,
 } from "../raidHelperImport.js";
+import { isEventManager } from "../managerService.js";
 import { createRaidHelperEvents, validServer } from "./raidHelperTestUtils.js";
 
 const mockStore = vi.hoisted(() => ({
-  events: [] as { id: number; raidHelperId?: string; title?: string }[],
+  events: [] as {
+    id: number;
+    raidHelperId?: string;
+    title?: string;
+    discordGuild?: { id: string };
+  }[],
   nextId: 1,
 }));
 
@@ -43,6 +49,11 @@ vi.mock("../../store/eventStore.js", () => ({
     },
   ),
 }));
+vi.mock("../../services/managerService.js", () => ({
+  isEventManager: vi.fn(),
+}));
+
+const isEventManagerMock = vi.mocked(isEventManager);
 
 const raidHelperEvents = createRaidHelperEvents();
 const buildFetchEvents =
@@ -91,6 +102,7 @@ describe("importRaidHelperEvents", () => {
     vi.clearAllMocks();
     mockStore.events.length = 0;
     mockStore.nextId = 1;
+    isEventManagerMock.mockResolvedValue(false);
   });
 
   it("works fine when there are no events in the import", async () => {
@@ -187,7 +199,12 @@ describe("importRaidHelperEvents", () => {
     const fetchEvent = vi.fn(async () => detailedEvent);
 
     await expect(
-      importRaidHelperEventById([validServer], detailedEvent.id, fetchEvent),
+      importRaidHelperEventById(
+        [validServer],
+        detailedEvent.id,
+        "user-1",
+        fetchEvent,
+      ),
     ).resolves.toEqual({ imported: 1, updated: 0, skipped: 0, failed: 0 });
 
     expect(fetchEvent).toHaveBeenCalledWith(detailedEvent.id);
@@ -209,12 +226,15 @@ describe("importRaidHelperEvents", () => {
       id: 8,
       raidHelperId: detailedEvent.id,
       title: "Old title",
+      discordGuild: { id: validServer.id },
     });
+    isEventManagerMock.mockResolvedValueOnce(true);
 
     await expect(
       importRaidHelperEventById(
         [validServer],
         detailedEvent.id,
+        "user-1",
         async () => detailedEvent,
       ),
     ).resolves.toEqual({ imported: 0, updated: 1, skipped: 0, failed: 0 });
@@ -223,7 +243,31 @@ describe("importRaidHelperEvents", () => {
       8,
       expect.objectContaining({ title: detailedEvent.title }),
     );
+    expect(isEventManagerMock).toHaveBeenCalledWith("user-1", validServer.id);
     expect(mockStore.events[0].title).toBe(detailedEvent.title);
+  });
+
+  it("rejects updates to existing events for non-managers", async () => {
+    const detailedEvent = buildDetailedEvent();
+    mockStore.events.push({
+      id: 8,
+      raidHelperId: detailedEvent.id,
+      title: "Old title",
+      discordGuild: { id: validServer.id },
+    });
+
+    await expect(
+      importRaidHelperEventById(
+        [validServer],
+        detailedEvent.id,
+        "user-1",
+        async () => detailedEvent,
+      ),
+    ).rejects.toMatchObject({ name: "HttpError", status: 403 });
+
+    expect(isEventManagerMock).toHaveBeenCalledWith("user-1", validServer.id);
+    expect(updateEventById).not.toHaveBeenCalled();
+    expect(addEvent).not.toHaveBeenCalled();
   });
 
   it("counts a failed detailed-event write without rejecting the import", async () => {
@@ -236,6 +280,7 @@ describe("importRaidHelperEvents", () => {
       importRaidHelperEventById(
         [validServer],
         detailedEvent.id,
+        "user-1",
         async () => detailedEvent,
       ),
     ).resolves.toEqual({ imported: 0, updated: 0, skipped: 0, failed: 1 });
@@ -248,7 +293,9 @@ describe("importRaidHelperEvents", () => {
       id: 8,
       raidHelperId: detailedEvent.id,
       title: "Old title",
+      discordGuild: { id: validServer.id },
     });
+    isEventManagerMock.mockResolvedValueOnce(true);
 
     vi.mocked(updateEventById).mockRejectedValueOnce(
       new Error("database unavailable"),
@@ -258,6 +305,7 @@ describe("importRaidHelperEvents", () => {
       importRaidHelperEventById(
         [validServer],
         detailedEvent.id,
+        "user-1",
         async () => detailedEvent,
       ),
     ).resolves.toEqual({
@@ -275,6 +323,7 @@ describe("importRaidHelperEvents", () => {
       importRaidHelperEventById(
         [validServer],
         detailedEvent.id,
+        "user-1",
         async () => detailedEvent,
       ),
     ).rejects.toMatchObject({ name: "HttpError", status: 401 });
@@ -288,6 +337,7 @@ describe("importRaidHelperEvents", () => {
       importRaidHelperEventById(
         [],
         detailedEvent.id,
+        "user-1",
         async () => detailedEvent,
       ),
     ).rejects.toMatchObject({ name: "HttpError", status: 401 });
@@ -296,9 +346,12 @@ describe("importRaidHelperEvents", () => {
 
   it("rejects invalid detailed-event payloads with the expected HttpError", async () => {
     await expect(
-      importRaidHelperEventById([validServer], "event-detail-1", async () => ({
-        id: "invalid",
-      })),
+      importRaidHelperEventById(
+        [validServer],
+        "event-detail-1",
+        "user-1",
+        async () => ({ id: "invalid" }),
+      ),
     ).rejects.toMatchObject({
       name: "HttpError",
       status: 502,

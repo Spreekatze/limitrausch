@@ -27,6 +27,7 @@ export async function getLoginStatus(): Promise<AuthStatusResponse> {
 export async function logout(): Promise<void> {
   const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
   const response = await fetch(`${apiBaseUrl}/auth/logout`, {
+    method: 'POST',
     credentials: 'include', // TODO: take proper care of CORS later
   });
   if (!response.ok) {

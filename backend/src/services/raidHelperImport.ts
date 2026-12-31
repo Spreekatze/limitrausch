@@ -19,6 +19,7 @@ import {
   getEventsFromRaidHelperByServer,
 } from "./raidHelperAPI.js";
 import { Guild, RaidHelperImportResponse } from "@limitrausch/contracts";
+import { isEventManager } from "./managerService.js";
 
 export async function importRaidHelperEventsFromGuild(
   guild: Guild,
@@ -83,6 +84,7 @@ export async function importRaidHelperEventsFromGuild(
 export async function importRaidHelperEventById(
   guilds: Guild[],
   eventId: string,
+  userId: string,
   fetchEvents = getEventFromRaidHelperById,
 ): Promise<RaidHelperImportResponse> {
   let imported = 0;
@@ -105,6 +107,12 @@ export async function importRaidHelperEventById(
   const guild = guilds.find((guild) => guild.id === result.data.serverId);
   if (!guild) {
     throw new HttpError(401, "User is not part of event guild");
+  }
+  if (existingEvent) {
+    const existingGuildId = existingEvent.discordGuild?.id;
+    if (!existingGuildId || !(await isEventManager(userId, existingGuildId))) {
+      throw new HttpError(403, "User is not authorized to update this event.");
+    }
   }
 
   try {

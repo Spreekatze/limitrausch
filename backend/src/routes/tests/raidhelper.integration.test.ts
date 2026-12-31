@@ -79,6 +79,14 @@ let baseUrl: string;
 let sessionCookie: string;
 let authenticatedFetch: ReturnType<typeof createAuthenticatedFetch>;
 
+function authenticatedPost(
+  url: string,
+  init: RequestInit = {},
+  cookie?: string,
+): Promise<Response> {
+  return authenticatedFetch(url, { ...init, method: "POST" }, cookie);
+}
+
 beforeAll(async () => {
   server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -118,8 +126,19 @@ beforeEach(async () => {
 });
 
 describe("RaidHelper import routes", () => {
+  it.each(["/guild/12345678901234567", "/user", "/event-123"])(
+    "does not accept GET requests for %s",
+    async (path) => {
+      const response = await authenticatedFetch(`${baseUrl}${path}`);
+
+      expect(response.status).toBe(404);
+      expect(mocks.importRaidHelperEventById).not.toHaveBeenCalled();
+      expect(mocks.importRaidHelperEventsFromGuild).not.toHaveBeenCalled();
+    },
+  );
+
   it("imports a requested event by the route event ID", async () => {
-    const response = await authenticatedFetch(`${baseUrl}/event-123`);
+    const response = await authenticatedPost(`${baseUrl}/event-123`);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(result);
@@ -132,6 +151,7 @@ describe("RaidHelper import routes", () => {
         }),
       ],
       "event-123",
+      authUser.id,
     );
   });
 
@@ -144,7 +164,7 @@ describe("RaidHelper import routes", () => {
       new HttpError(401, "User is not part of event guild"),
     );
 
-    const response = await authenticatedFetch(`${baseUrl}/event-123`);
+    const response = await authenticatedPost(`${baseUrl}/event-123`);
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({
@@ -153,6 +173,7 @@ describe("RaidHelper import routes", () => {
     expect(mocks.importRaidHelperEventById).toHaveBeenCalledWith(
       [],
       "event-123",
+      authUser.id,
     );
     expect(discordFetchMock).toHaveBeenCalledWith(
       "https://discord.com/api/users/@me/guilds",
@@ -172,7 +193,7 @@ describe("RaidHelper import routes", () => {
       },
     );
 
-    const response = await authenticatedFetch(
+    const response = await authenticatedPost(
       `${baseUrl}/event-123`,
       {},
       cookieWithStaleGuildSnapshot,
@@ -187,6 +208,7 @@ describe("RaidHelper import routes", () => {
         }),
       ],
       "event-123",
+      authUser.id,
     );
   });
 
@@ -196,7 +218,7 @@ describe("RaidHelper import routes", () => {
       failed: 1,
     });
 
-    const response = await authenticatedFetch(`${baseUrl}/event-123`);
+    const response = await authenticatedPost(`${baseUrl}/event-123`);
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
@@ -209,7 +231,7 @@ describe("RaidHelper import routes", () => {
       new Error("Import service unavailable"),
     );
 
-    const response = await authenticatedFetch(`${baseUrl}/event-123`);
+    const response = await authenticatedPost(`${baseUrl}/event-123`);
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
@@ -217,7 +239,7 @@ describe("RaidHelper import routes", () => {
     });
   });
 
-  it("rejects imports for guilds the user does not manage", async () => {
+  it("rejects guild imports when the guild is absent from the session snapshot", async () => {
     discordFetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => [
@@ -231,7 +253,7 @@ describe("RaidHelper import routes", () => {
       ],
     });
 
-    const response = await authenticatedFetch(
+    const response = await authenticatedPost(
       `${baseUrl}/guild/98765432109876543`,
     );
 
@@ -253,7 +275,7 @@ describe("RaidHelper import routes", () => {
       return result;
     });
 
-    const response = await authenticatedFetch(`${baseUrl}/guild/${guild.id}`);
+    const response = await authenticatedPost(`${baseUrl}/guild/${guild.id}`);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(result);
@@ -273,7 +295,7 @@ describe("RaidHelper import routes", () => {
       new Error("Database unavailable"),
     );
 
-    const response = await authenticatedFetch(`${baseUrl}/guild/${guild.id}`);
+    const response = await authenticatedPost(`${baseUrl}/guild/${guild.id}`);
 
     expect(response.status).toBe(500);
     expect(mocks.addDiscordGuild).toHaveBeenCalledOnce();
@@ -285,7 +307,7 @@ describe("RaidHelper import routes", () => {
       new Error("Import service unavailable"),
     );
 
-    const response = await authenticatedFetch(`${baseUrl}/guild/${guild.id}`);
+    const response = await authenticatedPost(`${baseUrl}/guild/${guild.id}`);
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({
@@ -294,7 +316,9 @@ describe("RaidHelper import routes", () => {
   });
 
   it("rejects unauthenticated event imports before calling the import service", async () => {
-    const response = await httpFetch(`${baseUrl}/event-123`);
+    const response = await httpFetch(`${baseUrl}/event-123`, {
+      method: "POST",
+    });
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({
@@ -317,7 +341,7 @@ describe("RaidHelper import routes", () => {
       ],
     });
 
-    const response = await authenticatedFetch(`${baseUrl}/guild/${guild.id}`);
+    const response = await authenticatedPost(`${baseUrl}/guild/${guild.id}`);
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({
@@ -332,7 +356,7 @@ describe("RaidHelper import routes", () => {
       authUser,
     });
 
-    const response = await authenticatedFetch(
+    const response = await authenticatedPost(
       `${baseUrl}/guild/${guild.id}`,
       {},
       cookieWithoutDiscordToken,
@@ -349,7 +373,7 @@ describe("RaidHelper import routes", () => {
   it("returns an upstream error when Discord guild lookup fails", async () => {
     discordFetchMock.mockResolvedValueOnce({ ok: false, status: 503 });
 
-    const response = await authenticatedFetch(`${baseUrl}/guild/${guild.id}`);
+    const response = await authenticatedPost(`${baseUrl}/guild/${guild.id}`);
 
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
@@ -361,9 +385,7 @@ describe("RaidHelper import routes", () => {
   });
 
   it("rejects malformed guild IDs before calling Discord", async () => {
-    const response = await authenticatedFetch(
-      `${baseUrl}/guild/not-a-guild-id`,
-    );
+    const response = await authenticatedPost(`${baseUrl}/guild/not-a-guild-id`);
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({

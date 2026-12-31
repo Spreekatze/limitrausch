@@ -384,7 +384,18 @@ describe("authentication HTTP routes", () => {
       user: authUser,
     });
 
+    const getLogoutResponse = await httpFetch(`${baseUrl}/logout`, {
+      headers,
+    });
+    expect(getLogoutResponse.status).toBe(404);
+    const stillLoggedInResponse = await httpFetch(`${baseUrl}/me`, { headers });
+    expect(await stillLoggedInResponse.json()).toEqual({
+      loggedIn: true,
+      user: authUser,
+    });
+
     const response = await httpFetch(`${baseUrl}/logout`, {
+      method: "POST",
       headers,
     });
 

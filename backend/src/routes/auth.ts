@@ -111,8 +111,10 @@ router.get("/discord/callback", async (request, response, next) => {
     throw new HttpError(400, "Missing authorization code.");
   }
   // Verify the state parameter to prevent CSRF attacks
-  const state = request.query.state as string;
-  if (state !== request.session.discordOAuthState) {
+  const state = request.query.state;
+  const expectedState = request.session.discordOAuthState;
+
+  if (typeof state !== "string" || !expectedState || state !== expectedState) {
     throw new HttpError(400, "Invalid OAuth state parameter.");
   }
   delete request.session.discordOAuthState; // Clear the state from the session after verification
@@ -202,7 +204,7 @@ router.get("/me", async (request, response, next) => {
   }
 });
 
-router.get("/logout", (request, response, next) => {
+router.post("/logout", (request, response, next) => {
   request.session.destroy((error) => {
     if (error) {
       next(error);

@@ -53,6 +53,7 @@ export async function importRaidHelperEventsByGuild(
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
   const response = await fetch(
     `${apiBaseUrl}/events/raid-helper/guild/${encodeURIComponent(guildId)}`,
+    { method: 'POST' },
   );
 
   if (!response.ok) {
@@ -69,7 +70,9 @@ export async function importRaidHelperEventsByGuild(
 
 export async function importRaidHelperEventsByUser(): Promise<RaidHelperImportResponse> {
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-  const response = await fetch(`${apiBaseUrl}/events/raid-helper/user`);
+  const response = await fetch(`${apiBaseUrl}/events/raid-helper/user`, {
+    method: 'POST',
+  });
 
   if (!response.ok) {
     await handleApiError(response);
@@ -85,7 +88,9 @@ export async function importRaidHelperEventsByUser(): Promise<RaidHelperImportRe
 
 export async function importRaidHelperEvent(eventId: string): Promise<RaidHelperImportResponse> {
   const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-  const response = await fetch(`${apiBaseUrl}/events/raid-helper/${encodeURIComponent(eventId)}`);
+  const response = await fetch(`${apiBaseUrl}/events/raid-helper/${encodeURIComponent(eventId)}`, {
+    method: 'POST',
+  });
 
   if (!response.ok) {
     await handleApiError(response);
