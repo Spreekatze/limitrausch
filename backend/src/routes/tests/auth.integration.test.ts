@@ -73,7 +73,12 @@ describe("authentication HTTP routes", () => {
     expect(guestResponse.status).toBe(200);
     expect(await guestResponse.json()).toEqual({ loggedIn: false, user: null });
 
-    const cookie = await createTestSessionCookie(baseUrl, { authUser });
+    const cookie = await createTestSessionCookie(baseUrl, {
+      authUser,
+      discordAccessToken: "access-token",
+      discordTokenExpiresAt: Date.now() + 3_600_000,
+      discordUserDataFetchedAt: Date.now(),
+    });
     const loggedInResponse = await httpFetch(`${baseUrl}/me`, {
       headers: { cookie },
     });
@@ -170,7 +175,6 @@ describe("authentication HTTP routes", () => {
           username: "alice",
           global_name: "Alice",
           avatar: "avatar",
-          verified: true,
         }),
       })
       .mockResolvedValueOnce({
@@ -199,8 +203,77 @@ describe("authentication HTTP routes", () => {
     expect(sessionData.discordAccessToken).toBe("access-token");
     expect(sessionData.discordRefreshToken).toBe("refresh-token");
     expect(sessionData.discordTokenExpiresAt).toBeGreaterThan(Date.now());
+    expect(sessionData.discordUserDataFetchedAt).toBeGreaterThan(
+      Date.now() - 1000,
+    );
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(getGuildsMock).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes stale user and guild data from Discord", async () => {
+    const cookie = await createTestSessionCookie(baseUrl, {
+      authUser,
+      discordAccessToken: "access-token",
+      discordTokenExpiresAt: Date.now() + 3_600_000,
+      discordUserDataFetchedAt: Date.now() - 6 * 60 * 1000,
+    });
+    getGuildsMock.mockResolvedValue([]);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          id: "user-1",
+          username: "alice-new",
+          global_name: "Alice Updated",
+          avatar: "new-avatar",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [],
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await httpFetch(`${baseUrl}/me`, {
+      headers: { cookie },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      loggedIn: true,
+      user: {
+        id: "user-1",
+        username: "Alice Updated",
+        avatar: "new-avatar",
+        userGuilds: [],
+      },
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "https://discord.com/api/users/@me",
+      {
+        headers: {
+          Authorization: "Bearer access-token",
+        },
+      },
+    );
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://discord.com/api/users/@me/guilds",
+      {
+        headers: {
+          Authorization: "Bearer access-token",
+        },
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const sessionData = await readTestSession(baseUrl, cookie);
+    expect(sessionData.discordUserDataFetchedAt).toBeGreaterThan(
+      Date.now() - 1000,
+    );
   });
 
   it("stops OAuth when Discord rejects token exchange", async () => {
@@ -299,6 +372,8 @@ describe("authentication HTTP routes", () => {
     const cookie = await createTestSessionCookie(baseUrl, {
       authUser,
       discordAccessToken: "access-token",
+      discordTokenExpiresAt: Date.now() + 3_600_000,
+      discordUserDataFetchedAt: Date.now(),
     });
     const headers = { cookie };
     const loggedInResponse = await httpFetch(`${baseUrl}/me`, {

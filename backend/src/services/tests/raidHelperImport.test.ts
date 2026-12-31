@@ -281,6 +281,19 @@ describe("importRaidHelperEvents", () => {
     expect(addEvent).not.toHaveBeenCalled();
   });
 
+  it("rejects a detailed event when the current guild list is empty", async () => {
+    const detailedEvent = buildDetailedEvent();
+
+    await expect(
+      importRaidHelperEventById(
+        [],
+        detailedEvent.id,
+        async () => detailedEvent,
+      ),
+    ).rejects.toMatchObject({ name: "HttpError", status: 401 });
+    expect(addEvent).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid detailed-event payloads with the expected HttpError", async () => {
     await expect(
       importRaidHelperEventById([validServer], "event-detail-1", async () => ({

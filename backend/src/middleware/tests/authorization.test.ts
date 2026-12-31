@@ -10,7 +10,10 @@ import requireGuildManager from "../requireGuildManager.js";
 import requireWebsiteAdmin from "../requireWebsiteAdmin.js";
 import validateRaidHelperWebhook from "../validateRaidHelperWebhook.js";
 
-vi.mock("../../services/discordService.js", () => ({
+vi.mock("../../services/discordService.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../services/discordService.js")
+  >()),
   getValidDiscordAccessToken: vi.fn(),
 }));
 

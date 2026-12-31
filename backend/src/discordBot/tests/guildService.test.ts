@@ -55,10 +55,11 @@ describe("Discord guild service", () => {
 
   it("returns owner status independently from admin status", async () => {
     const targetMember = member("user-1", "Alice", ["role-1"]);
+    const fetchMember = vi.fn().mockResolvedValue(targetMember);
     fetchGuildMock.mockResolvedValue({
       id: "guild-1",
       ownerId: "user-1",
-      members: { fetch: vi.fn().mockResolvedValue(targetMember) },
+      members: { fetch: fetchMember },
     } as never);
 
     await expect(getGuildMemberInfo("guild-1", "user-1")).resolves.toEqual({
@@ -67,6 +68,16 @@ describe("Discord guild service", () => {
       roleIds: ["role-1"],
       isOwner: true,
       isAdmin: false,
+    });
+    expect(fetchGuildMock).toHaveBeenCalledWith({
+      guild: "guild-1",
+      force: true,
+      cache: false,
+    });
+    expect(fetchMember).toHaveBeenCalledWith({
+      user: "user-1",
+      force: true,
+      cache: false,
     });
   });
 

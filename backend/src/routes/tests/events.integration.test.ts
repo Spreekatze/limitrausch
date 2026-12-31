@@ -29,6 +29,8 @@ import {
   getGuildMemberInfo,
   searchGuildMembers,
 } from "../../discordBot/guildService.js";
+import { getCurrentDiscordUserGuilds } from "../../services/discordService.js";
+import { authGuildSchema } from "../../types/guildSchema.js";
 import errorHandler from "../../errors/errorHandler.js";
 import eventRoutes from "../events.js";
 import {
@@ -53,6 +55,12 @@ vi.mock("../../discordBot/guildService.js", () => ({
   getGuildMemberInfo: vi.fn(),
   searchGuildMembers: vi.fn(),
 }));
+vi.mock("../../services/discordService.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../services/discordService.js")
+  >()),
+  getCurrentDiscordUserGuilds: vi.fn(),
+}));
 
 const mocks = {
   addEvent: vi.mocked(addEvent),
@@ -61,6 +69,7 @@ const mocks = {
   getEvents: vi.mocked(getEvents),
   getDiscordGuildManagerRoles: vi.mocked(getDiscordGuildManagerRoles),
   getGuildMemberInfo: vi.mocked(getGuildMemberInfo),
+  getCurrentDiscordUserGuilds: vi.mocked(getCurrentDiscordUserGuilds),
   searchGuildMembers: vi.mocked(searchGuildMembers),
   updateEventById: vi.mocked(updateEventById),
 };
@@ -78,6 +87,13 @@ const guildB = {
   id: "22345678901234567",
   name: "Other guild",
 };
+const currentGuild = authGuildSchema.parse({
+  id: guild.id,
+  name: guild.name,
+  icon: guild.icon,
+  owner: false,
+  permissions: 0,
+});
 const authUser = {
   id: "user-1",
   username: "Alice",
@@ -143,6 +159,7 @@ beforeEach(async () => {
   mocks.updateEventById.mockResolvedValue(event);
   mocks.deleteEventById.mockResolvedValue(true);
   mocks.getDiscordGuildManagerRoles.mockResolvedValue(["manager-role"]);
+  mocks.getCurrentDiscordUserGuilds.mockResolvedValue([currentGuild]);
   mocks.searchGuildMembers.mockResolvedValue([
     { id: "member-1", name: "Member" },
   ]);
@@ -326,7 +343,14 @@ describe("events HTTP routes", () => {
       error: { code: API_ERROR_CODES.INSUFFICIENT_PERMISSIONS },
     });
 
-    const memberResponse = await authenticatedFetch(`${baseUrl}/1`);
+    const memberCookie = await createTestSessionCookie(baseUrl, {
+      authUser: { ...authUser, userGuilds: [] },
+    });
+    const memberResponse = await authenticatedFetch(
+      `${baseUrl}/1`,
+      {},
+      memberCookie,
+    );
     expect(memberResponse.status).toBe(200);
     const memberEvent = (await memberResponse.json()) as Event;
     expect(memberEvent.signUps).toEqual([
@@ -339,8 +363,9 @@ describe("events HTTP routes", () => {
     ]);
 
     const nonMemberCookie = await createTestSessionCookie(baseUrl, {
-      authUser: { ...authUser, userGuilds: [] },
+      authUser,
     });
+    mocks.getCurrentDiscordUserGuilds.mockResolvedValue([]);
     const nonMemberResponse = await authenticatedFetch(
       `${baseUrl}/1`,
       {},

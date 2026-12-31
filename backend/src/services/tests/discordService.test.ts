@@ -1,6 +1,10 @@
 import type { Request } from "express";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getValidDiscordAccessToken } from "../discordService.js";
+import {
+  getDiscordUserGuilds,
+  getCurrentDiscordUserGuilds,
+  getValidDiscordAccessToken,
+} from "../discordService.js";
 
 function createRequest(session: Record<string, unknown>): Request {
   return { session } as unknown as Request;
@@ -19,10 +23,54 @@ describe("getValidDiscordAccessToken", () => {
       discordAccessToken: "access-token",
       discordTokenExpiresAt: 120_000,
     });
-
     await expect(getValidDiscordAccessToken(request)).resolves.toBe(
       "access-token",
     );
+  });
+
+  it("fetches current user guilds instead of trusting the session snapshot", async () => {
+    const request = createRequest({
+      discordAccessToken: "access-token",
+      discordTokenExpiresAt: Date.now() + 3_600_000,
+    });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [
+        {
+          id: "12345678901234567",
+          name: "Current Guild",
+          icon: null,
+          owner: false,
+          permissions: 0,
+        },
+      ],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getCurrentDiscordUserGuilds(request)).resolves.toMatchObject([
+      {
+        id: "12345678901234567",
+        name: "Current Guild",
+      },
+    ]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://discord.com/api/users/@me/guilds",
+      {
+        headers: { Authorization: "Bearer access-token" },
+      },
+    );
+  });
+
+  it("fails closed when Discord cannot provide current guild membership", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 503 }),
+    );
+
+    await expect(getDiscordUserGuilds("access-token")).rejects.toMatchObject({
+      status: 502,
+      logContext: { upstreamStatus: 503 },
+    });
   });
 
   it("requires authorization when the session has no access token", async () => {

@@ -15,6 +15,7 @@ import {
   type RaidHelperImportResponse,
 } from "@limitrausch/contracts";
 import { addDiscordGuild } from "../../store/guildStore.js";
+import { HttpError } from "../../errors/httpError.js";
 import {
   importRaidHelperEventById,
   importRaidHelperEventsFromGuild,
@@ -123,7 +124,68 @@ describe("RaidHelper import routes", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(result);
     expect(mocks.importRaidHelperEventById).toHaveBeenCalledWith(
-      authUser.userGuilds,
+      [
+        expect.objectContaining({
+          id: guild.id,
+          name: guild.name,
+          icon: guild.icon,
+        }),
+      ],
+      "event-123",
+    );
+  });
+
+  it("rejects an event when Discord no longer lists its guild", async () => {
+    discordFetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => [],
+    });
+    mocks.importRaidHelperEventById.mockRejectedValueOnce(
+      new HttpError(401, "User is not part of event guild"),
+    );
+
+    const response = await authenticatedFetch(`${baseUrl}/event-123`);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({
+      error: { code: API_ERROR_CODES.UNAUTHORIZED },
+    });
+    expect(mocks.importRaidHelperEventById).toHaveBeenCalledWith(
+      [],
+      "event-123",
+    );
+    expect(discordFetchMock).toHaveBeenCalledWith(
+      "https://discord.com/api/users/@me/guilds",
+      expect.objectContaining({
+        headers: { Authorization: "Bearer access-token" },
+      }),
+    );
+  });
+
+  it("uses current guilds even when the session snapshot is outdated", async () => {
+    const cookieWithStaleGuildSnapshot = await createTestSessionCookie(
+      baseUrl,
+      {
+        authUser: { ...authUser, userGuilds: [] },
+        discordAccessToken: "access-token",
+        discordTokenExpiresAt: Date.now() + 3_600_000,
+      },
+    );
+
+    const response = await authenticatedFetch(
+      `${baseUrl}/event-123`,
+      {},
+      cookieWithStaleGuildSnapshot,
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.importRaidHelperEventById).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          id: guild.id,
+          name: guild.name,
+        }),
+      ],
       "event-123",
     );
   });

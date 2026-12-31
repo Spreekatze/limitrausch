@@ -7,7 +7,6 @@ export const discordOAuthUserSchema = z.object({
   global_name: z.string(),
   avatar: z.string(),
   bot: z.boolean().optional(),
-  verified: z.boolean(),
 });
 export type DiscordOAuthUser = z.infer<typeof discordOAuthUserSchema>;
 

@@ -174,13 +174,8 @@ describe("shared API contracts", () => {
       username: "alice",
       global_name: "Alice",
       avatar: "avatar",
-      verified: true,
     };
     expect(discordOAuthUserSchema.safeParse(oauthUser).success).toBe(true);
-    expect(
-      discordOAuthUserSchema.safeParse({ ...oauthUser, verified: "yes" })
-        .success,
-    ).toBe(false);
   });
 
   it("validates user preferences", () => {

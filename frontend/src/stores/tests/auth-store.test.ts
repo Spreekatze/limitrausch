@@ -60,6 +60,25 @@ describe('authentication store', () => {
     expect(store.loading).toBe(false);
   });
 
+  it('refreshes the current user without toggling the initial loading state', async () => {
+    const refreshedUser = { ...user, username: 'Alice Updated' };
+    getLoginStatusMock.mockResolvedValue({
+      loggedIn: true,
+      user: refreshedUser,
+    });
+    const store = useAuthStore();
+    store.loggedIn = true;
+    store.user = user;
+    store.loading = false;
+
+    await store.refreshCurrentUser();
+
+    expect(getLoginStatusMock).toHaveBeenCalledOnce();
+    expect(store.loggedIn).toBe(true);
+    expect(store.user).toEqual(refreshedUser);
+    expect(store.loading).toBe(false);
+  });
+
   it('coalesces overlapping authentication initialization requests', async () => {
     const { promise, resolve } = Promise.withResolvers<{
       loggedIn: false;
@@ -101,7 +120,6 @@ describe('authentication store', () => {
   it('notifies and resets auth state when status loading fails', async () => {
     const error = new Error('network failure');
     getLoginStatusMock.mockRejectedValue(error);
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const store = useAuthStore();
     store.loggedIn = true;
     store.user = user;
@@ -118,7 +136,6 @@ describe('authentication store', () => {
     expect(notifyMock.error).toHaveBeenCalledWith(
       'Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es erneut.',
     );
-    expect(consoleError).toHaveBeenCalledWith(error);
   });
 
   it('starts Discord login and sets the loading state', () => {
@@ -171,7 +188,6 @@ describe('authentication store', () => {
   it('keeps state on logout failures while notifying the user', async () => {
     const error = new Error('logout failed');
     logoutMock.mockRejectedValue(error);
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const store = useAuthStore();
     store.loggedIn = true;
     store.user = user;
@@ -187,6 +203,5 @@ describe('authentication store', () => {
     expect(notifyMock.error).toHaveBeenCalledWith(
       'Es ist ein unerwarteter Fehler aufgetreten. Bitte versuche es erneut.',
     );
-    expect(consoleError).toHaveBeenCalledWith(error);
   });
 });
