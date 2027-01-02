@@ -59,15 +59,19 @@ function canAccessEvent(
   return Boolean(guildId && currentUserGuildIds?.has(guildId));
 }
 
-function hasParticipantIdentities(event: Event): boolean {
-  return (
+function hasProtectedData(event: Event): boolean {
+  return Boolean(
+    event.creator?.id ||
+    event.leader?.id ||
+    event.coLeaders?.some((user) => user.id) ||
+    event.raidHelperId ||
     event.signUps?.some(
       (signUp) => signUp.name || signUp.userId || signUp.raidHelperId,
-    ) ?? false
+    ),
   );
 }
 
-function redactParticipantIdentitiesForNonManagers(
+function redactProtectedDataForNonManagers(
   event: Event,
   hasManagerRights: boolean,
 ): Event {
@@ -75,8 +79,11 @@ function redactParticipantIdentitiesForNonManagers(
     return event;
   }
 
-  return {
+  const visibleEvent = {
     ...event,
+    creator: event.creator && { name: event.creator.name },
+    leader: event.leader && { name: event.leader.name },
+    coLeaders: event.coLeaders?.map(({ name }) => ({ name })),
     signUps: event.signUps?.map((signUp) => ({
       id: signUp.id,
       status: signUp.status,
@@ -84,6 +91,8 @@ function redactParticipantIdentitiesForNonManagers(
       jobFlexSecondPrio: signUp.jobFlexSecondPrio,
     })),
   };
+  delete visibleEvent.raidHelperId;
+  return visibleEvent;
 }
 
 export async function getViewableEvent(
@@ -100,11 +109,11 @@ export async function getViewableEvent(
     return undefined;
   }
 
-  const hasManagerRights = hasParticipantIdentities(event)
+  const hasManagerRights = hasProtectedData(event)
     ? await hasEventManagementRightsForEvent(request, event)
     : false;
 
-  return redactParticipantIdentitiesForNonManagers(event, hasManagerRights);
+  return redactProtectedDataForNonManagers(event, hasManagerRights);
 }
 
 export async function getViewableEvents(
@@ -128,7 +137,7 @@ export async function getViewableEvents(
       }
 
       const hasManagerRights =
-        !membershipCheckFailed && hasParticipantIdentities(event)
+        !membershipCheckFailed && hasProtectedData(event)
           ? await hasEventManagementRightsForEvent(
               request,
               event,
@@ -136,7 +145,7 @@ export async function getViewableEvents(
             )
           : false;
 
-      return redactParticipantIdentitiesForNonManagers(event, hasManagerRights);
+      return redactProtectedDataForNonManagers(event, hasManagerRights);
     }),
   );
 

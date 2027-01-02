@@ -154,8 +154,9 @@ import { getUserErrorMessage } from '@/utils/error-messages';
 import { createLocalizedSearchFields } from '@/utils/searchOptions';
 import {
   API_ERROR_CODES,
+  editableEventSchema,
   type DiscordChannel,
-  type Event,
+  type EditableEvent,
   type EventDiscordUser,
   type EventDifficulty,
   type EventType,
@@ -175,7 +176,7 @@ const authStore = useAuthStore();
 const notify = useNotify();
 const { locale } = useI18n();
 
-const eventToEdit = ref<Event | null>(null);
+const eventToEdit = ref<EditableEvent | null>(null);
 const loading = ref(false);
 const loadError = ref<string | null>(null);
 const isEditMode = computed(() => route.params.mode === 'bearbeiten');
@@ -312,7 +313,8 @@ watch(
     try {
       const event = await getEventById(String(parsedEventId));
       if (!cancelled) {
-        setFormFromEvent(event);
+        const editableEvent = editableEventSchema.parse(event);
+        setFormFromEvent(editableEvent);
       }
     } catch (error) {
       if (cancelled) return;
@@ -394,7 +396,7 @@ function resetForm() {
   coLeaders.value = [];
 }
 
-function setFormFromEvent(event: Event) {
+function setFormFromEvent(event: EditableEvent) {
   eventToEdit.value = event;
   type.value = event.eventType;
   content.value = event.eventContent;

@@ -269,9 +269,10 @@ export async function updateEventById(
       discordTextChannelId: string | null;
       startTime: string;
       endTime: string;
+      isPublic: boolean;
     }>(
       `
-      SELECT "discordGuildId", "discordTextChannelId", "startTime", "endTime"
+      SELECT "discordGuildId", "discordTextChannelId", "startTime", "endTime", "isPublic"
       FROM "Event"
       WHERE "id" = $1
       FOR UPDATE
@@ -386,7 +387,7 @@ export async function updateEventById(
       assign("eventDifficulty", update.eventDifficulty);
     }
     if (hasField("eventGoal")) assign("eventGoal", update.eventGoal);
-    if (hasField("isPublic")) assign("isPublic", update.isPublic);
+    if (hasField("isPublic")) assign("isPublic", existingEvent.isPublic);
     if (hasField("discordGuild")) {
       assign("discordGuildId", update.discordGuild?.id);
     }

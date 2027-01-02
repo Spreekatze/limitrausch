@@ -94,11 +94,22 @@ const eventFieldsSchema = z.object({
   discordGuild: eventDiscordDataSchema.optional(),
 });
 
-export const eventSchema = eventFieldsSchema.refine(
+const visibleEventUserSchema = eventDataDiscordUserSchema.partial({ id: true });
+
+export const eventSchema = eventFieldsSchema
+  .extend({
+    creator: visibleEventUserSchema.optional(),
+    leader: visibleEventUserSchema.optional(),
+    coLeaders: z.array(visibleEventUserSchema).optional(),
+  })
+  .refine(validateEventTimeRange, eventTimeRangeValidation);
+export type Event = z.infer<typeof eventSchema>;
+
+export const editableEventSchema = eventFieldsSchema.refine(
   validateEventTimeRange,
   eventTimeRangeValidation,
 );
-export type Event = z.infer<typeof eventSchema>;
+export type EditableEvent = z.infer<typeof editableEventSchema>;
 
 export const createEventSchema = eventFieldsSchema
   .omit({

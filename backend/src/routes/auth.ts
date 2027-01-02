@@ -19,7 +19,7 @@ import {
   reloadSessionIfPresent,
   saveSession,
   withSessionLock,
-} from "../services/sessionLock.js";
+} from "../services/sessionLockService.js";
 
 const router = express.Router();
 const MAX_PENDING_LOGINS = 5;

@@ -235,6 +235,22 @@ describe('EventEditor', () => {
     );
   });
 
+  it.each([
+    { creator: { name: 'Creator' } },
+    { leader: { name: 'Leader' } },
+    { coLeaders: [{ name: 'Co-Leader' }] },
+  ])('rejects incomplete identities before showing the form: %j', async (identity) => {
+    mocks.route.params.mode = 'bearbeiten';
+    mocks.route.query.eventId = '42';
+    vi.mocked(getEventById).mockResolvedValue({ ...event, ...identity });
+
+    const wrapper = mountEditor();
+    await flushPromises();
+
+    expect(mocks.notify.error).toHaveBeenCalledOnce();
+    expect(wrapper.findComponent(FormStub).exists()).toBe(false);
+  });
+
   it('shows a general loading error', async () => {
     mocks.route.params.mode = 'bearbeiten';
     mocks.route.query.eventId = '42';

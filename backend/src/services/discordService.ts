@@ -2,7 +2,11 @@ import type { Request } from "express";
 import { authGuildSchema, type AuthGuild } from "../types/guildSchema.js";
 import { HttpError } from "../errors/httpError.js";
 import { discordTokenResponseSchema } from "../types/discordSchema.js";
-import { reloadSession, saveSession, withSessionLock } from "./sessionLock.js";
+import {
+  reloadSession,
+  saveSession,
+  withSessionLock,
+} from "./sessionLockService.js";
 
 const DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
 const DISCORD_USER_GUILDS_URL = "https://discord.com/api/users/@me/guilds";

@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import {
   API_ERROR_CODES,
   EVENT_TYPE,
+  eventSchema,
   JOBS,
   JOB_ID,
   STATUS_TYPE,
@@ -168,7 +169,68 @@ beforeEach(async () => {
 });
 
 describe("events HTTP routes", () => {
-  it("does not check manager rights for event lists without signup identities", async () => {
+  const namedEvent = {
+    ...event,
+    isPublic: true,
+    creator: { name: "Creator" },
+    leader: { name: "Leader" },
+    coLeaders: [{ name: "First" }, { name: "Second" }],
+  };
+  const identifiedEvent = {
+    ...namedEvent,
+    creator: { name: "Creator", id: "creator-id" },
+    leader: { name: "Leader", id: "leader-id" },
+    coLeaders: [
+      { name: "First", id: "first-id" },
+      { name: "Second", id: "second-id" },
+    ],
+    raidHelperId: "raid-helper-event",
+  };
+
+  it("keeps names but hides organizer and Raid-Helper IDs in both read routes", async () => {
+    mocks.getEventById.mockResolvedValue(identifiedEvent);
+    mocks.getEvents.mockResolvedValue([identifiedEvent]);
+    mocks.getDiscordGuildManagerRoles.mockResolvedValue([]);
+
+    for (const fetchEvent of [httpFetch, authenticatedFetch]) {
+      const detail = await fetchEvent(baseUrl + "/1");
+      const list = await fetchEvent(baseUrl);
+      expect(await detail.json()).toEqual(namedEvent);
+      expect(await list.json()).toEqual({ postedEvents: [namedEvent] });
+    }
+    expect(eventSchema.parse(namedEvent)).toEqual(namedEvent);
+  });
+
+  it("preserves protected IDs for managers even when events have no signups", async () => {
+    const events = [
+      { ...event, creator: identifiedEvent.creator },
+      { ...event, leader: identifiedEvent.leader },
+      { ...event, coLeaders: identifiedEvent.coLeaders },
+      { ...event, raidHelperId: identifiedEvent.raidHelperId },
+    ];
+    mocks.getEvents.mockResolvedValue(events);
+    const list = await authenticatedFetch(baseUrl);
+    expect(await list.json()).toEqual({ postedEvents: events });
+    expect(mocks.getGuildMemberInfo).toHaveBeenCalledOnce();
+    mocks.getEventById.mockResolvedValue(identifiedEvent);
+    const detail = await authenticatedFetch(baseUrl + "/1");
+    expect(await detail.json()).toEqual(identifiedEvent);
+  });
+
+  it("hides organizer and Raid-Helper IDs when Discord checks fail", async () => {
+    mocks.getEvents.mockResolvedValue([event, identifiedEvent]);
+    mocks.getCurrentDiscordUserGuilds.mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    const list = await authenticatedFetch(baseUrl);
+    expect(await list.json()).toEqual({ postedEvents: [namedEvent] });
+    mocks.getEventById.mockResolvedValue(identifiedEvent);
+    mocks.getGuildMemberInfo.mockRejectedValueOnce(new Error("offline"));
+    const detail = await authenticatedFetch(baseUrl + "/1");
+    expect(await detail.json()).toEqual(namedEvent);
+  });
+
+  it("does not check manager rights for event lists without protected data", async () => {
     const response = await authenticatedFetch(`${baseUrl}?guildId=${guild.id}`);
 
     expect(response.status).toBe(200);
@@ -308,11 +370,9 @@ describe("events HTTP routes", () => {
     const singleResponse = await httpFetch(`${baseUrl}/1`);
     expect(singleResponse.status).toBe(200);
     const singleEvent = (await singleResponse.json()) as Event;
-    expect(singleEvent.creator).toEqual({ id: "creator-1", name: "Creator" });
-    expect(singleEvent.leader).toEqual({ id: "leader-1", name: "Leader" });
-    expect(singleEvent.coLeaders).toEqual([
-      { id: "coleader-1", name: "Co-Leader" },
-    ]);
+    expect(singleEvent.creator).toEqual({ name: "Creator" });
+    expect(singleEvent.leader).toEqual({ name: "Leader" });
+    expect(singleEvent.coLeaders).toEqual([{ name: "Co-Leader" }]);
     expect(singleEvent.signUps).toEqual([
       {
         id: 10,
@@ -326,8 +386,8 @@ describe("events HTTP routes", () => {
     expect(listResponse.status).toBe(200);
     const listEvent = ((await listResponse.json()) as { postedEvents: Event[] })
       .postedEvents[0];
-    expect(listEvent.creator).toEqual({ id: "creator-1", name: "Creator" });
-    expect(listEvent.leader).toEqual({ id: "leader-1", name: "Leader" });
+    expect(listEvent.creator).toEqual({ name: "Creator" });
+    expect(listEvent.leader).toEqual({ name: "Leader" });
     expect(listEvent.signUps).toEqual([
       {
         id: 10,
@@ -372,7 +432,7 @@ describe("events HTTP routes", () => {
     );
     expect(response.status).toBe(200);
     const visibleEvent = (await response.json()) as Event;
-    expect(visibleEvent.leader).toEqual({ id: "leader-1", name: "Leader" });
+    expect(visibleEvent.leader).toEqual({ name: "Leader" });
     expect(visibleEvent.signUps).toEqual([
       {
         id: 11,
