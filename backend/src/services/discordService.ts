@@ -2,6 +2,7 @@ import type { Request } from "express";
 import { authGuildSchema, type AuthGuild } from "../types/guildSchema.js";
 import { HttpError } from "../errors/httpError.js";
 import { discordTokenResponseSchema } from "../types/discordSchema.js";
+import { reloadSession, saveSession, withSessionLock } from "./sessionLock.js";
 
 const DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
 const DISCORD_USER_GUILDS_URL = "https://discord.com/api/users/@me/guilds";
@@ -59,7 +60,28 @@ export async function getValidDiscordAccessToken(
     return session.discordAccessToken;
   }
 
-  if (!session.discordRefreshToken) {
+  return withSessionLock(request, () => refreshDiscordAccessToken(request));
+}
+
+async function refreshDiscordAccessToken(request: Request): Promise<string> {
+  await reloadSession(request);
+  const currentSession = request.session;
+
+  if (
+    !currentSession.discordAccessToken ||
+    !currentSession.discordTokenExpiresAt
+  ) {
+    throw new HttpError(401, "Discord authorization required.");
+  }
+
+  if (
+    Date.now() <
+    currentSession.discordTokenExpiresAt - TOKEN_REFRESH_BUFFER_MS
+  ) {
+    return currentSession.discordAccessToken;
+  }
+
+  if (!currentSession.discordRefreshToken) {
     throw new HttpError(401, "Discord reauthorization required.");
   }
 
@@ -72,7 +94,7 @@ export async function getValidDiscordAccessToken(
       client_id: process.env.DISCORD_CLIENT_ID!,
       client_secret: process.env.DISCORD_CLIENT_SECRET!,
       grant_type: "refresh_token",
-      refresh_token: session.discordRefreshToken,
+      refresh_token: currentSession.discordRefreshToken,
     }),
   });
 
@@ -91,16 +113,11 @@ export async function getValidDiscordAccessToken(
 
   const tokenData = parsed.data;
 
-  session.discordAccessToken = tokenData.access_token;
-  session.discordRefreshToken = tokenData.refresh_token;
-  session.discordTokenExpiresAt = Date.now() + tokenData.expires_in * 1000;
+  currentSession.discordAccessToken = tokenData.access_token;
+  currentSession.discordRefreshToken = tokenData.refresh_token;
+  currentSession.discordTokenExpiresAt =
+    Date.now() + tokenData.expires_in * 1000;
 
-  await new Promise<void>((resolve, reject) => {
-    session.save((error) => {
-      if (error) reject(error);
-      else resolve();
-    });
-  });
-
+  await saveSession(request);
   return tokenData.access_token;
 }

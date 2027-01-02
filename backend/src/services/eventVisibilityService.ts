@@ -95,17 +95,14 @@ export async function getViewableEvent(
   const currentUserGuildIds = needsMembershipCheck
     ? await getCurrentGuildIds(request)
     : undefined;
-  const membershipCheckFailed =
-    needsMembershipCheck && currentUserGuildIds === undefined;
 
   if (!canAccessEvent(event, currentUserGuildIds)) {
     return undefined;
   }
 
-  const hasManagerRights =
-    !membershipCheckFailed && hasParticipantIdentities(event)
-      ? await hasEventManagementRightsForEvent(request, event)
-      : false;
+  const hasManagerRights = hasParticipantIdentities(event)
+    ? await hasEventManagementRightsForEvent(request, event)
+    : false;
 
   return redactParticipantIdentitiesForNonManagers(event, hasManagerRights);
 }

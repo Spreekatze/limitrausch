@@ -42,7 +42,7 @@ export function attachTestSessions(app: Express): void {
   app.get("/__test/session", (request, response) => {
     response.json({
       authUser: request.session.authUser,
-      discordOAuthState: request.session.discordOAuthState,
+      discordOAuthStates: request.session.discordOAuthStates,
       discordAccessToken: request.session.discordAccessToken,
       discordRefreshToken: request.session.discordRefreshToken,
       discordTokenExpiresAt: request.session.discordTokenExpiresAt,

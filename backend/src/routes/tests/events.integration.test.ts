@@ -177,23 +177,103 @@ describe("events HTTP routes", () => {
     expect(mocks.getDiscordGuildManagerRoles).not.toHaveBeenCalled();
   });
 
-  it("reuses manager rights checks for events in the same guild within a request", async () => {
-    const eventsWithSignUps = [21, 22].map((id) => ({
-      ...event,
-      id,
-      isPublic: true,
-      signUps: [
-        {
-          id,
-          userId: `signup-user-${id}`,
-          name: `Signup User ${id}`,
-          status: STATUS_TYPE.BENCH,
-          jobFirstPrio: paladinJob,
-          jobFlexSecondPrio: [],
-        },
+  const anonymousSignUp = {
+    id: 21,
+    status: STATUS_TYPE.BENCH,
+    jobFirstPrio: paladinJob,
+    jobFlexSecondPrio: [],
+  };
+  const publicEvent = {
+    ...event,
+    isPublic: true,
+    signUps: [{ ...anonymousSignUp, userId: "signup-user-21", name: "Bob" }],
+  } satisfies Event;
+  const secondEvent = { ...publicEvent, id: 2 };
+  const redactedEvent = { ...publicEvent, signUps: [anonymousSignUp] };
+
+  it("skips manager checks for a single event with empty signups", async () => {
+    const emptyEvent = { ...event, signUps: [] };
+    mocks.getEventById.mockResolvedValue(emptyEvent);
+
+    const response = await authenticatedFetch(baseUrl + "/1");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(emptyEvent);
+    expect(mocks.getCurrentDiscordUserGuilds).toHaveBeenCalledOnce();
+    expect(mocks.getGuildMemberInfo).not.toHaveBeenCalled();
+    expect(mocks.getDiscordGuildManagerRoles).not.toHaveBeenCalled();
+  });
+
+  it("skips manager checks for signups without identities", async () => {
+    mocks.getEvents.mockResolvedValue([redactedEvent]);
+
+    const response = await authenticatedFetch(baseUrl);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ postedEvents: [redactedEvent] });
+    expect(mocks.getGuildMemberInfo).not.toHaveBeenCalled();
+    expect(mocks.getDiscordGuildManagerRoles).not.toHaveBeenCalled();
+  });
+
+  it("checks manager rights independently for each guild", async () => {
+    const otherEvent = {
+      ...secondEvent,
+      discordGuild: { id: guildB.id, name: guildB.name },
+    };
+    mocks.getEvents.mockResolvedValue([publicEvent, otherEvent]);
+    mocks.getDiscordGuildManagerRoles.mockImplementation(async (guildId) =>
+      guildId === guild.id ? ["manager-role"] : [],
+    );
+
+    const response = await authenticatedFetch(baseUrl);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      postedEvents: [
+        publicEvent,
+        { ...otherEvent, signUps: [anonymousSignUp] },
       ],
-    })) satisfies Event[];
-    mocks.getEvents.mockResolvedValue(eventsWithSignUps);
+    });
+    expect(mocks.getGuildMemberInfo).toHaveBeenCalledTimes(2);
+    expect(mocks.getGuildMemberInfo).toHaveBeenCalledWith(
+      guild.id,
+      authUser.id,
+    );
+    expect(mocks.getGuildMemberInfo).toHaveBeenCalledWith(
+      guildB.id,
+      authUser.id,
+    );
+  });
+
+  it("checks manager rights again after roles change between requests", async () => {
+    mocks.getEvents.mockResolvedValue([publicEvent]);
+    const first = await authenticatedFetch(baseUrl);
+    expect(await first.json()).toEqual({ postedEvents: [publicEvent] });
+
+    mocks.getDiscordGuildManagerRoles.mockResolvedValue([]);
+    const second = await authenticatedFetch(baseUrl);
+
+    expect(await second.json()).toEqual({ postedEvents: [redactedEvent] });
+    expect(mocks.getGuildMemberInfo).toHaveBeenCalledTimes(2);
+    expect(mocks.getDiscordGuildManagerRoles).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares a failed manager lookup and redacts both events in the guild", async () => {
+    mocks.getEvents.mockResolvedValue([publicEvent, secondEvent]);
+    mocks.getGuildMemberInfo.mockRejectedValueOnce(new Error("Discord failed"));
+
+    const response = await authenticatedFetch(baseUrl);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      postedEvents: [redactedEvent, { ...redactedEvent, id: secondEvent.id }],
+    });
+    expect(mocks.getGuildMemberInfo).toHaveBeenCalledOnce();
+    expect(mocks.getDiscordGuildManagerRoles).not.toHaveBeenCalled();
+  });
+
+  it("reuses manager rights checks for events in the same guild within a request", async () => {
+    mocks.getEvents.mockResolvedValue([publicEvent, secondEvent]);
 
     const response = await authenticatedFetch(`${baseUrl}?guildId=${guild.id}`);
 

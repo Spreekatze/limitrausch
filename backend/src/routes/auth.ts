@@ -14,8 +14,15 @@ import {
   getDiscordUserGuilds,
   getValidDiscordAccessToken,
 } from "../services/discordService.js";
+import {
+  reloadSession,
+  reloadSessionIfPresent,
+  saveSession,
+  withSessionLock,
+} from "../services/sessionLock.js";
 
 const router = express.Router();
+const MAX_PENDING_LOGINS = 5;
 const AUTH_USER_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
 async function fetchAuthUser(
@@ -68,105 +75,126 @@ async function fetchAuthUser(
   });
 }
 
-function saveSession(request: express.Request): Promise<void> {
-  return new Promise((resolve, reject) => {
-    request.session.save((error) => {
-      if (error) reject(error);
-      else resolve();
+router.get("/discord", async (request, response, next) => {
+  try {
+    const redirectUrl = await withSessionLock(request, async () => {
+      await reloadSessionIfPresent(request);
+
+      // User is already logged in, redirect to home page
+      if (request.session.authUser) {
+        return "/";
+      }
+
+      const clientId = process.env.DISCORD_CLIENT_ID;
+      if (!clientId) {
+        throw new HttpError(500, "Discord OAuth is not configured.");
+      }
+
+      // Generate a random state parameter for CSRF protection
+      const state = crypto.randomBytes(32).toString("hex");
+      const pending = request.session.discordOAuthStates ?? [];
+      request.session.discordOAuthStates = [...pending, state].slice(
+        -MAX_PENDING_LOGINS,
+      );
+
+      // Redirect the user to Discord's OAuth2 authorization page
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: process.env.DISCORD_REDIRECT_URI!,
+        response_type: "code",
+        scope: "identify guilds",
+        state,
+      });
+      await saveSession(request);
+      return `https://discord.com/api/oauth2/authorize?${params.toString()}`;
     });
-  });
-}
 
-router.get("/discord", (request, response) => {
-  // User is already logged in, redirect to home page
-  if (request.session.authUser) {
-    response.redirect("/");
-    return;
+    response.redirect(redirectUrl);
+  } catch (error: unknown) {
+    next(error);
   }
-
-  const clientId = process.env.DISCORD_CLIENT_ID;
-  if (!clientId) {
-    throw new HttpError(500, "Discord OAuth is not configured.");
-  }
-
-  const state = crypto.randomBytes(32).toString("hex"); // Generate a random state parameter for CSRF protection
-  request.session.discordOAuthState = state; // Store the state in the session for later verification
-
-  // Redirect the user to Discord's OAuth2 authorization page
-  const params = new URLSearchParams({
-    client_id: clientId,
-    redirect_uri: process.env.DISCORD_REDIRECT_URI!,
-    response_type: "code",
-    scope: "identify guilds",
-    state: state,
-  });
-  const discordAuthUrl = `https://discord.com/api/oauth2/authorize?${params.toString()}`;
-  response.redirect(discordAuthUrl);
 });
 
 router.get("/discord/callback", async (request, response, next) => {
-  // Handle the callback from Discord after user authorization
-  const code = request.query.code as string;
-  if (!code) {
-    throw new HttpError(400, "Missing authorization code.");
-  }
-  // Verify the state parameter to prevent CSRF attacks
-  const state = request.query.state;
-  const expectedState = request.session.discordOAuthState;
+  try {
+    const frontendUrl = await withSessionLock(request, async () => {
+      await reloadSession(request);
 
-  if (typeof state !== "string" || !expectedState || state !== expectedState) {
-    throw new HttpError(400, "Invalid OAuth state parameter.");
-  }
-  delete request.session.discordOAuthState; // Clear the state from the session after verification
+      const code = request.query.code as string;
+      if (!code) {
+        throw new HttpError(400, "Missing authorization code.");
+      }
 
-  // Exchange the authorization code for an access token
-  const tokenResponse = await fetch("https://discord.com/api/oauth2/token", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({
-      client_id: process.env.DISCORD_CLIENT_ID!,
-      client_secret: process.env.DISCORD_CLIENT_SECRET!,
-      grant_type: "authorization_code",
-      code: code,
-      redirect_uri: process.env.DISCORD_REDIRECT_URI!,
-    }),
-  });
-  if (!tokenResponse.ok) {
-    throw new HttpError(502, "Discord OAuth token request failed.", {
-      upstreamStatus: tokenResponse.status,
+      const state = request.query.state;
+      const pending = request.session.discordOAuthStates;
+      if (typeof state !== "string" || !pending?.includes(state)) {
+        throw new HttpError(400, "Invalid OAuth state parameter.");
+      }
+      const remaining = pending.filter((value) => value !== state);
+      if (remaining.length) {
+        request.session.discordOAuthStates = remaining;
+      } else {
+        delete request.session.discordOAuthStates;
+      }
+      await saveSession(request);
+
+      const configuredFrontendUrl = process.env.FRONTEND_URL;
+      if (request.session.authUser) {
+        if (!configuredFrontendUrl)
+          throw new HttpError(500, "Frontend URL is not configured.");
+        return configuredFrontendUrl;
+      }
+
+      const tokenResponse = await fetch(
+        "https://discord.com/api/oauth2/token",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({
+            client_id: process.env.DISCORD_CLIENT_ID!,
+            client_secret: process.env.DISCORD_CLIENT_SECRET!,
+            grant_type: "authorization_code",
+            code,
+            redirect_uri: process.env.DISCORD_REDIRECT_URI!,
+          }),
+        },
+      );
+      if (!tokenResponse.ok) {
+        throw new HttpError(502, "Discord OAuth token request failed.", {
+          upstreamStatus: tokenResponse.status,
+        });
+      }
+      const tokenResult = await tokenResponse.json();
+      const tokenParsed = discordTokenResponseSchema.safeParse(tokenResult);
+      if (!tokenParsed.success) {
+        throw new HttpError(502, "Discord returned an invalid token.");
+      }
+      const tokenData = tokenParsed.data;
+
+      //TODO: fetch preferences and get them in the session.authuser
+      const authUser = await fetchAuthUser(tokenData.access_token);
+      if (!configuredFrontendUrl) {
+        throw new HttpError(500, "Frontend URL is not configured.");
+      }
+
+      request.session.authUser = authUser;
+      request.session.discordUserDataFetchedAt = Date.now();
+
+      request.session.discordAccessToken = tokenData.access_token;
+      request.session.discordRefreshToken = tokenData.refresh_token;
+      request.session.discordTokenExpiresAt =
+        Date.now() + tokenData.expires_in * 1000;
+
+      await saveSession(request);
+      return configuredFrontendUrl;
     });
-  }
-  const tokenResult = await tokenResponse.json();
-  const tokenParsed = discordTokenResponseSchema.safeParse(tokenResult);
-  if (!tokenParsed.success) {
-    throw new HttpError(502, "Discord returned an invalid token.");
-  }
-  const tokenData = tokenParsed.data;
 
-  //TODO: fetch preferences and get them in the session.authuser
-  request.session.authUser = await fetchAuthUser(tokenData.access_token);
-  request.session.discordUserDataFetchedAt = Date.now();
-
-  const frontendUrl = process.env.FRONTEND_URL;
-  if (!frontendUrl) {
-    throw new HttpError(500, "Frontend URL is not configured.");
-  }
-
-  // Save access token
-  request.session.discordAccessToken = tokenData.access_token;
-  request.session.discordRefreshToken = tokenData.refresh_token;
-  request.session.discordTokenExpiresAt =
-    Date.now() + tokenData.expires_in * 1000;
-
-  request.session.save((error) => {
-    if (error) {
-      next(error);
-      return;
-    }
     response.redirect(`${frontendUrl}/dashboard`);
-  });
+  } catch (error: unknown) {
+    next(error);
+  }
 });
 
 router.get("/me", async (request, response, next) => {
@@ -178,6 +206,7 @@ router.get("/me", async (request, response, next) => {
   }
 
   try {
+    let user = request.session.authUser;
     const isStale =
       !request.session.discordUserDataFetchedAt ||
       Date.now() - request.session.discordUserDataFetchedAt >=
@@ -185,18 +214,34 @@ router.get("/me", async (request, response, next) => {
 
     if (isStale) {
       const accessToken = await getValidDiscordAccessToken(request);
-      request.session.authUser = await fetchAuthUser(
-        accessToken,
-        request.session.authUser,
-      );
-      request.session.discordUserDataFetchedAt = Date.now();
-      await saveSession(request);
+      user = await withSessionLock(request, async () => {
+        await reloadSession(request);
+        const currentUser = request.session.authUser;
+        if (!currentUser) {
+          throw new HttpError(401, "Discord authorization required.");
+        }
+
+        const currentUserDataFetchedAt =
+          request.session.discordUserDataFetchedAt;
+        if (
+          currentUserDataFetchedAt &&
+          Date.now() - currentUserDataFetchedAt < AUTH_USER_REFRESH_INTERVAL_MS
+        ) {
+          return currentUser;
+        }
+
+        const refreshedUser = await fetchAuthUser(accessToken, currentUser);
+        request.session.authUser = refreshedUser;
+        request.session.discordUserDataFetchedAt = Date.now();
+        await saveSession(request);
+        return refreshedUser;
+      });
     }
 
     response.json(
       authStatusResponseSchema.parse({
         loggedIn: true,
-        user: request.session.authUser,
+        user,
       }),
     );
   } catch (error: unknown) {
@@ -204,12 +249,18 @@ router.get("/me", async (request, response, next) => {
   }
 });
 
-router.post("/logout", (request, response, next) => {
-  request.session.destroy((error) => {
-    if (error) {
-      next(error);
-      return;
-    }
+router.post("/logout", async (request, response, next) => {
+  try {
+    await withSessionLock(
+      request,
+      () =>
+        new Promise<void>((resolve, reject) => {
+          request.session.destroy((error) => {
+            if (error) reject(error);
+            else resolve();
+          });
+        }),
+    );
     response.clearCookie("connect.sid"); // Clear the session cookie
     response.json(
       authStatusResponseSchema.parse({
@@ -217,7 +268,9 @@ router.post("/logout", (request, response, next) => {
         user: null,
       }),
     );
-  });
+  } catch (error: unknown) {
+    next(error);
+  }
 });
 
 //TODO: think about expiration of access token, refresh and revoke token

@@ -34,12 +34,32 @@ vi.mock("../../discordBot/guildService.js", () => ({
 
 const getGuildsMock = vi.mocked(getGuilds);
 
+const authRequestWaiters = new Map<string, Array<() => void>>();
+
+function waitForAuthRequest(key: string): Promise<void> {
+  return new Promise((resolve) => {
+    const waiters = authRequestWaiters.get(key) ?? [];
+    waiters.push(resolve);
+    authRequestWaiters.set(key, waiters);
+  });
+}
+
 const app = express();
 app.use((request, _response, next) => {
   request.log = { warn: vi.fn(), error: vi.fn() } as never;
   next();
 });
 attachTestSessions(app);
+app.use("/auth", (request, _response, next) => {
+  const key = `${request.method} ${request.path}`;
+  const waiters = authRequestWaiters.get(key);
+  const resolve = waiters?.shift();
+  if (waiters?.length === 0) {
+    authRequestWaiters.delete(key);
+  }
+  resolve?.();
+  next();
+});
 app.use("/auth", authRoutes);
 app.use(errorHandler);
 
@@ -106,11 +126,59 @@ describe("authentication HTTP routes", () => {
     );
     expect(authorizationUrl.searchParams.get("scope")).toBe("identify guilds");
     const sessionData = await readTestSession(baseUrl, cookie);
-    expect(sessionData.discordOAuthState).toBe(
+    expect(sessionData.discordOAuthStates).toEqual([
       authorizationUrl.searchParams.get("state"),
-    );
-    expect(sessionData.discordOAuthState).toHaveLength(64);
+    ]);
+    expect(authorizationUrl.searchParams.get("state")).toHaveLength(64);
     vi.unstubAllEnvs();
+  });
+
+  it("keeps parallel login states independent and consumes each only once", async () => {
+    vi.stubEnv("DISCORD_CLIENT_ID", "client-id");
+    vi.stubEnv("DISCORD_REDIRECT_URI", "https://example.test/callback");
+    const cookie = await createTestSessionCookie(baseUrl, {
+      discordOAuthStates: [],
+    });
+    const start = async () => {
+      const response = await httpFetch(baseUrl + "/discord", {
+        headers: { cookie },
+        redirect: "manual",
+      });
+      return new URL(response.headers.get("location")!).searchParams.get(
+        "state",
+      );
+    };
+    const [first, second] = await Promise.all([start(), start()]);
+    expect(first).not.toBe(second);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 401 });
+    vi.stubGlobal("fetch", fetchMock);
+    const finish = (state: string | null) =>
+      httpFetch(baseUrl + "/discord/callback?code=test&state=" + state, {
+        headers: { cookie },
+        redirect: "manual",
+      });
+    expect((await finish(first)).status).toBe(502);
+    expect((await finish(first)).status).toBe(400);
+    expect((await finish(second)).status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the oldest pending login when starting a sixth one", async () => {
+    vi.stubEnv("DISCORD_CLIENT_ID", "client-id");
+    vi.stubEnv("DISCORD_REDIRECT_URI", "https://example.test/callback");
+    const cookie = await createTestSessionCookie(baseUrl, {
+      discordOAuthStates: ["a", "b", "c", "d", "e"],
+    });
+    const response = await httpFetch(baseUrl + "/discord", {
+      headers: { cookie },
+      redirect: "manual",
+    });
+    const state = new URL(response.headers.get("location")!).searchParams.get(
+      "state",
+    );
+    expect((await readTestSession(baseUrl, cookie)).discordOAuthStates).toEqual(
+      ["b", "c", "d", "e", state],
+    );
   });
 
   it("redirects already authenticated users away from the OAuth flow", async () => {
@@ -127,7 +195,7 @@ describe("authentication HTTP routes", () => {
 
   it("rejects missing authorization codes and invalid OAuth state without network calls", async () => {
     const cookie = await createTestSessionCookie(baseUrl, {
-      discordOAuthState: "expected-state",
+      discordOAuthStates: ["expected-state"],
     });
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -152,7 +220,7 @@ describe("authentication HTTP routes", () => {
     vi.stubEnv("DISCORD_REDIRECT_URI", "https://example.test/callback");
     vi.stubEnv("FRONTEND_URL", "https://app.example.test");
     const cookie = await createTestSessionCookie(baseUrl, {
-      discordOAuthState: "expected-state",
+      discordOAuthStates: ["expected-state", "second-state"],
     });
     getGuildsMock.mockResolvedValue([]);
 
@@ -199,7 +267,18 @@ describe("authentication HTTP routes", () => {
       avatar: "avatar",
       userGuilds: [],
     });
-    expect(sessionData.discordOAuthState).toBeUndefined();
+    expect(sessionData.discordOAuthStates).toEqual(["second-state"]);
+    const second = await httpFetch(
+      baseUrl + "/discord/callback?code=other&state=second-state",
+      { headers: { cookie }, redirect: "manual" },
+    );
+    expect(second.headers.get("location")).toBe(
+      "https://app.example.test/dashboard",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(
+      (await readTestSession(baseUrl, cookie)).discordOAuthStates,
+    ).toBeUndefined();
     expect(sessionData.discordAccessToken).toBe("access-token");
     expect(sessionData.discordRefreshToken).toBe("refresh-token");
     expect(sessionData.discordTokenExpiresAt).toBeGreaterThan(Date.now());
@@ -276,12 +355,210 @@ describe("authentication HTTP routes", () => {
     );
   });
 
+  it("shares a single in-flight auth snapshot refresh between parallel requests", async () => {
+    const cookie = await createTestSessionCookie(baseUrl, {
+      authUser,
+      discordAccessToken: "access-token",
+      discordTokenExpiresAt: Date.now() + 3_600_000,
+      discordUserDataFetchedAt: Date.now() - 6 * 60 * 1000,
+    });
+    getGuildsMock.mockResolvedValue([]);
+
+    let releaseUserLookup!: () => void;
+    let signalUserLookupStarted!: () => void;
+    const userLookupStarted = new Promise<void>((resolve) => {
+      signalUserLookupStarted = resolve;
+    });
+    const userLookupGate = new Promise<void>((resolve) => {
+      releaseUserLookup = resolve;
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "https://discord.com/api/users/@me") {
+        signalUserLookupStarted();
+        await userLookupGate;
+        return {
+          ok: true,
+          json: async () => ({
+            id: "user-1",
+            username: "alice-new",
+            global_name: "Alice Updated",
+            avatar: "new-avatar",
+          }),
+        };
+      }
+
+      return { ok: true, json: async () => [] };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const firstRequest = httpFetch(`${baseUrl}/me`, {
+      headers: { cookie },
+    });
+    await userLookupStarted;
+
+    const secondRequestReachedRoute = waitForAuthRequest("GET /me");
+    const secondRequest = httpFetch(`${baseUrl}/me`, {
+      headers: { cookie },
+    });
+    await secondRequestReachedRoute;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    releaseUserLookup();
+
+    const responses = await Promise.all([firstRequest, secondRequest]);
+    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(getGuildsMock).toHaveBeenCalledOnce();
+    expect(await responses[1].json()).toEqual({
+      loggedIn: true,
+      user: {
+        id: "user-1",
+        username: "Alice Updated",
+        avatar: "new-avatar",
+        userGuilds: [],
+      },
+    });
+  });
+
+  it("releases the snapshot lock after a refresh fails so a waiting request can retry", async () => {
+    const cookie = await createTestSessionCookie(baseUrl, {
+      authUser,
+      discordAccessToken: "access-token",
+      discordTokenExpiresAt: Date.now() + 3_600_000,
+      discordUserDataFetchedAt: Date.now() - 6 * 60 * 1000,
+    });
+    getGuildsMock.mockResolvedValue([]);
+
+    let releaseUserLookup!: () => void;
+    let signalUserLookupStarted!: () => void;
+    const userLookupStarted = new Promise<void>((resolve) => {
+      signalUserLookupStarted = resolve;
+    });
+    const userLookupGate = new Promise<void>((resolve) => {
+      releaseUserLookup = resolve;
+    });
+    let userLookupCount = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "https://discord.com/api/users/@me") {
+        userLookupCount += 1;
+        if (userLookupCount === 1) {
+          signalUserLookupStarted();
+          await userLookupGate;
+          return { ok: false, status: 503 };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            id: "user-1",
+            username: "alice-new",
+            global_name: "Alice Updated",
+            avatar: "new-avatar",
+          }),
+        };
+      }
+
+      return { ok: true, json: async () => [] };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const firstRequest = httpFetch(`${baseUrl}/me`, {
+      headers: { cookie },
+    });
+    await userLookupStarted;
+
+    const secondRequestReachedRoute = waitForAuthRequest("GET /me");
+    const secondRequest = httpFetch(`${baseUrl}/me`, {
+      headers: { cookie },
+    });
+    await secondRequestReachedRoute;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    releaseUserLookup();
+
+    const responses = await Promise.all([firstRequest, secondRequest]);
+    expect(responses.map(({ status }) => status)).toEqual([502, 200]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(getGuildsMock).toHaveBeenCalledOnce();
+  });
+
+  it("does not restore the session when logout waits for an auth refresh", async () => {
+    const cookie = await createTestSessionCookie(baseUrl, {
+      authUser,
+      discordAccessToken: "access-token",
+      discordTokenExpiresAt: Date.now() + 3_600_000,
+      discordUserDataFetchedAt: Date.now() - 6 * 60 * 1000,
+    });
+    getGuildsMock.mockResolvedValue([]);
+
+    let releaseUserLookup!: () => void;
+    let signalUserLookupStarted!: () => void;
+    const userLookupStarted = new Promise<void>((resolve) => {
+      signalUserLookupStarted = resolve;
+    });
+    const userLookupGate = new Promise<void>((resolve) => {
+      releaseUserLookup = resolve;
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "https://discord.com/api/users/@me") {
+        signalUserLookupStarted();
+        await userLookupGate;
+        return {
+          ok: true,
+          json: async () => ({
+            id: "user-1",
+            username: "alice-new",
+            global_name: "Alice Updated",
+            avatar: "new-avatar",
+          }),
+        };
+      }
+
+      return { ok: true, json: async () => [] };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const refreshRequest = httpFetch(`${baseUrl}/me`, {
+      headers: { cookie },
+    });
+    await userLookupStarted;
+
+    const logoutReachedRoute = waitForAuthRequest("POST /logout");
+    const logoutRequest = httpFetch(`${baseUrl}/logout`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    await logoutReachedRoute;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    let logoutCompleted = false;
+    void logoutRequest.then(() => {
+      logoutCompleted = true;
+    });
+    expect(logoutCompleted).toBe(false);
+
+    releaseUserLookup();
+    const [refreshResponse, logoutResponse] = await Promise.all([
+      refreshRequest,
+      logoutRequest,
+    ]);
+
+    expect(refreshResponse.status).toBe(200);
+    expect(logoutResponse.status).toBe(200);
+    expect(await readTestSession(baseUrl, cookie)).not.toHaveProperty(
+      "authUser",
+    );
+    const afterLogout = await httpFetch(`${baseUrl}/me`, {
+      headers: { cookie },
+    });
+    expect(await afterLogout.json()).toEqual({ loggedIn: false, user: null });
+  });
+
   it("stops OAuth when Discord rejects token exchange", async () => {
     vi.stubEnv("DISCORD_CLIENT_ID", "client-id");
     vi.stubEnv("DISCORD_CLIENT_SECRET", "client-secret");
     vi.stubEnv("DISCORD_REDIRECT_URI", "https://example.test/callback");
     const cookie = await createTestSessionCookie(baseUrl, {
-      discordOAuthState: "expected-state",
+      discordOAuthStates: ["expected-state"],
     });
     const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 401 });
     vi.stubGlobal("fetch", fetchMock);
@@ -306,7 +583,7 @@ describe("authentication HTTP routes", () => {
     vi.stubEnv("DISCORD_CLIENT_SECRET", "client-secret");
     vi.stubEnv("DISCORD_REDIRECT_URI", "https://example.test/callback");
     const cookie = await createTestSessionCookie(baseUrl, {
-      discordOAuthState: "expected-state",
+      discordOAuthStates: ["expected-state"],
     });
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -335,7 +612,7 @@ describe("authentication HTTP routes", () => {
     vi.stubEnv("DISCORD_CLIENT_SECRET", "client-secret");
     vi.stubEnv("DISCORD_REDIRECT_URI", "https://example.test/callback");
     const cookie = await createTestSessionCookie(baseUrl, {
-      discordOAuthState: "expected-state",
+      discordOAuthStates: ["expected-state"],
     });
     const fetchMock = vi
       .fn()
